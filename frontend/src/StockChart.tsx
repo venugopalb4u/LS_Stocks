@@ -1,3 +1,4 @@
+import { rangeStart, type Range } from './ranges'
 import {
   CandlestickSeries,
   ColorType,
@@ -40,6 +41,7 @@ export interface Overlays {
 }
 
 interface Props {
+  range?: (Range & { id: number }) | null // period picked under the chart
   buys?: { qty: number; price: number; bought_on: string }[] // recorded purchases of this stock
   data: Candles
   chartType: 'candles' | 'line'
@@ -72,7 +74,7 @@ function loadPaneH(): { rsi?: number; macd?: number } {
   try { return JSON.parse(localStorage.getItem('ls-pane-h') || '{}') } catch { return {} }
 }
 
-export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme }: Props) {
+export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme, range }: Props) {
   const [pop, setPop] = useState<OpenPop | null>(null)
   const [paneTop, setPaneTop] = useState<{ rsi?: number; macd?: number }>({}) // y of each indicator pane, for its legend row
   const rsiIdx = showPanes && indSet.showRsi ? 1 : -1
@@ -114,6 +116,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
   hoverRef.current = onHover
   // the zoom/scroll you chose, kept as bars-from-the-latest-bar so it survives the periodic data refresh (same stock + timeframe)
   const viewRef = useRef<{ key: string; fromOff: number; toOff: number } | null>(null)
+  const rangeApplied = useRef(0)
   const resetRef = useRef<() => void>(() => {})
   // drag-a-box zoom: the selection tool is on until one box is drawn (or Esc / the button again)
   const [tool, setTool] = useState<null | 'zoom' | 'draw' | 'hline' | 'tline'>(null) // zoom: box zooms in; draw/hline/tline: placed drawings
@@ -454,8 +457,15 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     if (paneNo > 1) chart.panes()[0].setStretchFactor(5)
 
     const viewKey = `${data.symbol}|${data.interval}`
+    const picked = range && range.interval === data.interval ? range : null // wait for that candle size to load
+    if (picked && rangeApplied.current !== picked.id) { rangeApplied.current = picked.id; viewRef.current = null }
     const applyDefault = () => {
-      if (n > 20 && from > 0) chart.timeScale().setVisibleLogicalRange({ from: Math.max(from - 1, 0), to: n + ext + (pivotRates && pivotType !== 'off' ? 9 : 3) })
+      if (picked && n > 1) {
+        const a = rangeStart(t, picked)
+        // keep the empty space for the trend projection small, or a short period would be mostly blank
+        const pad = Math.min(ext, Math.ceil((n - a) * 0.08)) + 2
+        chart.timeScale().setVisibleLogicalRange({ from: a - 0.5, to: n - 1 + pad })
+      } else if (n > 20 && from > 0) chart.timeScale().setVisibleLogicalRange({ from: Math.max(from - 1, 0), to: n + ext + (pivotRates && pivotType !== 'off' ? 9 : 3) })
       else chart.timeScale().fitContent()
     }
     const sv = viewRef.current
@@ -530,7 +540,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       chartRef.current = null
       mainRef.current = null
     }
-  }, [data, buys, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme])
+  }, [data, buys, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme, range])
 
   // live tick: move the last bar's close/high/low
   useEffect(() => {

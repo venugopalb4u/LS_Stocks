@@ -3,6 +3,7 @@ import { api, type Candles, type PivotType, type Quote } from './api'
 import IndicatorPicker from './IndicatorPicker'
 import { loadInd, saveInd, type IndSettings } from './indicatorCalc'
 import { byId, defaultParams, loadExtras, MAX_PANES, saveExtras, type ExtraInd, type Params } from './indicatorLib'
+import { RANGES, type Range } from './ranges'
 import StockChart, { type Overlays } from './StockChart'
 import type { Theme } from './theme'
 import { fmt, short } from './util'
@@ -81,6 +82,10 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
 
+  // the period button chosen under the chart (id changes on every click, so clicking it again resets the view)
+  const [range, setRange] = useState<(Range & { id: number }) | null>(null)
+  const pickRange = (r: Range) => { setIntervalSel(r.interval); setRange({ ...r, id: Date.now() }) }
+
   // Switching shows the last copy instantly (if any) and refreshes behind it; with nothing cached the old chart is
   // cleared so a slow load is never mistaken for "not updating".
   useEffect(() => {
@@ -155,7 +160,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         <button className="arrowbtn" title={barOpen ? 'Hide the chart controls (more room for the chart)' : 'Show the chart controls'} onClick={toggleBar}>{barOpen ? '▴' : '▾'}</button>
         {onClose && <button className="iconbtn sm" title="Close this chart" onClick={onClose}>×</button>}
         <div className="seg">
-          {INTERVALS.map((i) => <button key={i} className={i === interval ? 'on' : ''} onClick={() => setIntervalSel(i)}>{INTERVAL_LABEL[i]}</button>)}
+          {INTERVALS.map((i) => <button key={i} className={i === interval ? 'on' : ''} onClick={() => { setIntervalSel(i); setRange(null) }}>{INTERVAL_LABEL[i]}</button>)}
         </div>
         {barOpen && (
           <>
@@ -233,9 +238,14 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         {picker && <IndicatorPicker active={new Set(extras.map((x) => x.id))} onAdd={addExtra} onRemove={onExtras.remove} onClose={() => setPicker(false)} />}
         {loading && !data && <div className="loadmid">Loading {INTERVAL_LABEL[interval]} chart…</div>}
         {data && (
-          <StockChart data={data} chartType={chartType} overlays={overlays} pivotType={pivotType}
+          <StockChart data={data} range={range} chartType={chartType} overlays={overlays} pivotType={pivotType}
             pivotRates={pivotRates} showPanes buys={buys} ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={quote} levels={showLevels ? levels : null} theme={theme} />
         )}
+      </div>
+      <div className="rangebar" role="group" aria-label="Chart period">
+        {RANGES.map((r) => (
+          <button key={r.label} type="button" className={range?.label === r.label ? 'on' : ''} aria-pressed={range?.label === r.label} title={r.title} onClick={() => pickRange(r)}>{r.label}</button>
+        ))}
       </div>
     </div>
   )
