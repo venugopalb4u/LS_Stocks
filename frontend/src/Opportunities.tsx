@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import StockLogo from './StockLogo'
 import { api, type OppRow, type OptionSummary, type SectorOverview } from './api'
 import Badge from './Badge'
 import { cls, fmt, pct, short } from './util'
@@ -29,7 +30,7 @@ export function Opportunities({ onOpen }: { onOpen: (s: string) => void }) {
               <tr key={r.symbol}><td>{short(r.symbol)}</td><td colSpan={11} className="down">{r.error}</td></tr>
             ) : (
               <tr key={r.symbol} onClick={() => onOpen(r.symbol)}>
-                <td><b>{short(r.symbol)}</b><div className="muted nm">{r.name}</div></td>
+                <td><StockLogo symbol={r.symbol} /><b>{short(r.symbol)}</b><div className="muted nm">{r.name}</div></td>
                 <td><Badge s={r.swing} /></td>
                 <td className={cls(r.swing.score)}>{r.swing.score > 0 ? '+' : ''}{r.swing.score}<div className="muted nm">{r.swing.confidence}% agree</div></td>
                 <td>{fmt(r.swing.levels?.entry)}</td>

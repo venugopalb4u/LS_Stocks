@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import StockLogo from './StockLogo'
 import { api, type Analysis, type Candles, type OppRow, type Quote, type StockHit, type WatchItem, type WatchList } from './api'
 import AlertsPage from './AlertsPage'
 import Badge from './Badge'
@@ -234,7 +235,7 @@ export default function App() {
               {matches.map((w) => (
                 <li key={w.symbol} className={w.symbol === selected && view === 'chart' ? 'sel' : ''} onClick={() => open(w.symbol)}>
                   <div className="wl">
-                    <div><b>{short(w.symbol)}</b> <span className="exch">NSE</span></div>
+                    <div><StockLogo symbol={w.symbol} /><b>{short(w.symbol)}</b> <span className="exch">NSE</span></div>
                     <div className="badges"><Badge s={sigs[w.symbol]?.swing} /><Badge s={sigs[w.symbol]?.long_term} long /></div>
                   </div>
                   <div className="wr"><Price q={quotes[w.symbol]} /></div>
@@ -284,7 +285,7 @@ export default function App() {
                       {split ? 'Single chart' : 'Split chart'}
                     </button>
                   )}
-                  <div className="sym"><h1>{short(selected)}</h1><span className="exch">NSE</span><span className="muted nmx">{name}</span></div>
+                  <div className="sym"><StockLogo symbol={selected} /><h1>{short(selected)}</h1><span className="exch">NSE</span><span className="muted nmx">{name}</span></div>
                 </div>
 
                 {headOpen && <div className="stockhead">

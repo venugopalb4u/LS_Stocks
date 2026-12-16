@@ -1,4 +1,5 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
+import StockLogo from './StockLogo'
 import { api, FieldErrors, type Candles, type Holding, type StockHit } from './api'
 import ChartPopup from './ChartPopup'
 import PortfolioInsights from './PortfolioInsights'
@@ -8,6 +9,16 @@ import { cls, fmt, short } from './util'
 const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10) // IST
 const blank = (symbol = '', price = '') => ({ symbol, qty: '', price, bought_on: today() })
 export interface BuyPrefill { symbol: string; price?: number }
+
+type SortKey = 'symbol' | 'qty' | 'avg' | 'price' | 'cost' | 'value' | 'day' | 'gain' | 'trend'
+const COLUMNS: [SortKey, string][] = [['symbol', 'Stock'], ['qty', 'Qty'], ['avg', 'Buy price'], ['price', 'Now'], ['cost', 'Invested'], ['value', 'Value'], ['day', 'Today'], ['gain', 'Profit / loss'], ['trend', 'Trend']]
+const TREND_RANK: Record<string, number> = { Down: 0, Sideways: 1, Up: 2 }
+const savedSort = (): { key: SortKey; dir: 1 | -1 } | null => {
+  try {
+    const s = JSON.parse(localStorage.getItem('ls-pf-sort') ?? 'null')
+    return s && COLUMNS.some(([k]) => k === s.key) ? s : null
+  } catch { return null }
+}
 
 /** Record what you bought (nothing is ordered with the broker) and follow each stock's profit and trend. */
 export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cache }: {
@@ -26,6 +37,13 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
   const [typing, setTyping] = useState(false)
   const [confirm, setConfirm] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+  const [sort, setSort] = useState(savedSort)
+  // first click: names A to Z, numbers largest first; the next click reverses
+  const sortBy = (key: SortKey) => {
+    const next = { key, dir: (sort?.key === key ? -sort.dir : key === 'symbol' ? 1 : -1) as 1 | -1 }
+    setSort(next)
+    localStorage.setItem('ls-pf-sort', JSON.stringify(next))
+  }
 
   const load = () => api.portfolio().then((r) => { setRows(r); setFormErr('') }).catch((e) => setFormErr((e as Error).message))
   useEffect(() => { load(); const t = window.setInterval(load, 60000); return () => window.clearInterval(t) }, [])
@@ -66,6 +84,18 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
       const day = price === null || prev === null ? null : (price - prev) * qty // today's change on everything you hold
       return { symbol, lots, qty, cost, avg: cost / qty, price, prev, day, trend: lots[0].trend, value: price === null ? null : price * qty }
     })
+  if (sort) {
+    const at = (g: (typeof groups)[number]) =>
+      sort.key === 'symbol' ? short(g.symbol)
+        : sort.key === 'gain' ? (g.value === null ? null : g.value - g.cost)
+          : sort.key === 'trend' ? TREND_RANK[g.trend ?? ''] ?? null
+            : g[sort.key]
+    groups.sort((a, b) => {
+      const x = at(a), y = at(b)
+      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1 // missing values stay at the bottom
+      return (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y)) * sort.dir
+    })
+  }
   const priced = groups.filter((g) => g.value !== null)
   const invested = priced.reduce((a, g) => a + g.cost, 0), value = priced.reduce((a, g) => a + (g.value ?? 0), 0)
   const today_ = priced.reduce((a, g) => a + (g.day ?? 0), 0), before = value - today_ // value at the previous close
@@ -120,11 +150,20 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
             <div title="Change since the previous day's close"><span className="muted">{today_ >= 0 ? "Today's gain" : "Today's loss"}</span><b className={cls(today_)}>{before ? pl(today_, before) : '–'}</b></div>
           </div>
           <table className="grid rank">
-            <thead><tr><th>Stock</th><th>Qty</th><th>Buy price</th><th>Now</th><th>Invested</th><th>Value</th><th>Today</th><th>Profit / loss</th><th>Trend</th><th /></tr></thead>
+            <thead><tr>
+              {COLUMNS.map(([key, label]) => (
+                <th key={key} aria-sort={sort?.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className={`thsort ${sort?.key === key ? 'on' : ''}`} title={`Sort by ${label}`} onClick={() => sortBy(key)}>
+                    {label}<span aria-hidden="true">{sort?.key === key ? (sort.dir === 1 ? '▲' : '▼') : '↕'}</span>
+                  </button>
+                </th>
+              ))}
+              <th />
+            </tr></thead>
             {groups.map((g) => (
               <tbody key={g.symbol}>
                 <tr className="pfstock" onClick={() => onOpen(g.symbol)} title="Open the chart with your buy price">
-                  <td><b>{short(g.symbol)}</b>{' '}
+                  <td className="pfname"><StockLogo symbol={g.symbol} /><b>{short(g.symbol)}</b>{' '}
                     <button className={`pfinfo ${open.includes(g.symbol) ? 'on' : ''}`} aria-expanded={open.includes(g.symbol)} title={`${open.includes(g.symbol) ? 'Hide' : 'Show'} buy details, edit and delete (${g.lots.length} ${g.lots.length === 1 ? 'buy' : 'buys'})`}
                       onClick={(e) => { e.stopPropagation(); toggle(g.symbol); setConfirm(null) }}>ⓘ</button> <button className="pfchart" title="Clean chart with your buy price" onClick={(e) => { e.stopPropagation(); setViewing(g.symbol) }}>📈 Chart</button></td><td><b>{g.qty}</b></td>
                   <td><b>{fmt(g.avg)}</b>{g.lots.length > 1 && <div className="muted nm">average</div>}</td>

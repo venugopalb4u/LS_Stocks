@@ -1,4 +1,5 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
+import StockLogo from './StockLogo'
 import { api, type Candles, type Idea } from './api'
 import IdeaChartPopup from './IdeaChartPopup'
 import type { Theme } from './theme'
@@ -97,7 +98,7 @@ export default function IdeasPage({ onAdded, onOpen, listId, listName, theme, ma
             <div key={i.symbol} className="idcard">
               <div className="idtop"><span>Signal as of {i.as_of}</span><span className={`badge ${i.action === 'BUY' ? 'buy' : i.action === 'SELL' ? 'sell' : 'watch'}`}>{i.action}</span></div>
               <div className="idname">
-                <div><b>{short(i.symbol)}</b><div className="muted nm">{i.name}</div><span className="idsec">{i.sector}</span> <span className="idsec" title="Market capitalisation">{i.cap_class}{i.market_cap_cr ? ` · ₹${fmtCap(i.market_cap_cr)}` : ''}</span></div>
+                <div><StockLogo symbol={i.symbol} /><b>{short(i.symbol)}</b><div className="muted nm">{i.name}</div><span className="idsec">{i.sector}</span> <span className="idsec" title="Market capitalisation">{i.cap_class}{i.market_cap_cr ? ` · ₹${fmtCap(i.market_cap_cr)}` : ''}</span></div>
                 <div className="idprice"><b className={up ? 'up' : 'down'}>{fmt(i.price)}</b><div className={`nm ${up ? 'up' : 'down'}`}>{up ? '+' : ''}{fmt(i.change)} ({up ? '+' : ''}{i.change_pct.toFixed(2)}%)</div></div>
               </div>
               <div className="idlevels">

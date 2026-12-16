@@ -15,6 +15,7 @@ from . import indicators, market, news as news_mod, sectors
 from . import alerts as alerts_mod, backtest, brokers, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
 from .analysis import analyze
 from .portfolio import router as portfolio_router
+from .logos import router as logo_router
 from .config import config
 from .db import Alert, WatchItem, WatchList, WatchMember, engine, init_db
 
@@ -29,6 +30,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="LS Stocks API", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
 app.include_router(portfolio_router)
+app.include_router(logo_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5191", "http://127.0.0.1:5191"],

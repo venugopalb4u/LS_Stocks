@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import StockLogo from './StockLogo'
 import { api, type PlanRow } from './api'
 import { fmt, short } from './util'
 
@@ -96,10 +97,10 @@ export default function PortfolioInsights({ slices, onOpen }: { slices: Slice[];
             <thead><tr><th>Stock</th><th>Suggestion</th><th>Quantity</th><th>At price</th><th>Exit / stop below</th><th>Why</th></tr></thead>
             <tbody>
               {plan.map((p) => p.error || !p.action ? (
-                <tr key={p.symbol}><td><b>{short(p.symbol)}</b></td><td colSpan={5} className="down">{p.error}</td></tr>
+                <tr key={p.symbol}><td><StockLogo symbol={p.symbol} /><b>{short(p.symbol)}</b></td><td colSpan={5} className="down">{p.error}</td></tr>
               ) : (
                 <tr key={p.symbol} onClick={() => onOpen(p.symbol)} title="Open the chart">
-                  <td><b>{short(p.symbol)}</b><div className="muted nm">{p.weight_pct}% of portfolio</div></td>
+                  <td><StockLogo symbol={p.symbol} /><b>{short(p.symbol)}</b><div className="muted nm">{p.weight_pct}% of portfolio</div></td>
                   <td><span className={`badge ${ACTION[p.action].badge}`}>{ACTION[p.action].label}</span></td>
                   <td>{p.sell_qty ? <><b className="down">Sell {p.sell_qty}</b><div className="muted nm">of {p.qty}</div></> : p.buy_qty ? <><b className="up">Buy {p.buy_qty}</b><div className="muted nm">about {money(p.buy_qty * (p.buy_high ?? 0))}</div></> : <span className="muted">No change</span>}</td>
                   <td>{p.action === 'EXIT' ? fmt(p.sell_at ?? undefined) : p.buy_qty ? `${fmt(p.buy_low ?? undefined)} – ${fmt(p.buy_high ?? undefined)}` : '–'}</td>
