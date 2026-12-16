@@ -1,0 +1,239 @@
+"""Upstox live feed: OAuth login, instrument lookup, real-time quotes and today's intraday candles.
+
+Quotes use REST polling of the Full Market Quote endpoint (one call for the whole watchlist,
+well inside the 50/s limit). The token expires every day at 03:30 IST, so log in once each morning.
+"""
+import gzip
+import json
+import threading
+import time
+from datetime import datetime, timedelta
+from urllib.parse import urlencode
+
+import httpx
+import pandas as pd
+
+from .config import DATA_DIR, config
+
+NAME = "upstox"
+LABEL = "Upstox"
+API = "https://api.upstox.com"
+INSTRUMENTS_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+TOKEN_FILE = DATA_DIR / "upstox_token.json"
+INSTR_FILE = DATA_DIR / "upstox_nse.json.gz"
+
+from .market import IST  # noqa: E402  (after constants; market imports this module lazily)
+
+_lock = threading.Lock()
+_instr: dict | None = None
+_state = {"error": ""}
+
+# Yahoo index symbol -> Upstox NSE_INDEX name
+INDEX_NAMES = {"^NSEI": "Nifty 50", "^NSEBANK": "Nifty Bank", "^CNXIT": "Nifty IT", "^CNXAUTO": "Nifty Auto",
+               "^CNXPHARMA": "Nifty Pharma", "^CNXFMCG": "Nifty FMCG", "^CNXMETAL": "Nifty Metal",
+               "^CNXENERGY": "Nifty Energy", "^CNXREALTY": "Nifty Realty", "^CNXINFRA": "Nifty Infra",
+               "^CNXPSE": "Nifty PSE", "^NSMIDCP": "Nifty Next 50", "NIFTY_FIN_SERVICE.NS": "Nifty Fin Service"}
+
+
+# ---------------------------------------------------------------- auth
+def configured() -> bool:
+    return bool(config.upstox_api_key and config.upstox_api_secret) or bool(config.upstox_analytics_token.strip())
+
+
+def login_url() -> str:
+    q = urlencode({"response_type": "code", "client_id": config.upstox_api_key,
+                   "redirect_uri": config.redirect_uri(NAME)})
+    return f"{API}/v2/login/authorization/dialog?{q}"
+
+
+def next_expiry(now: datetime | None = None) -> datetime:
+    """Upstox tokens die at 03:30 IST: today's if it is earlier than that, else tomorrow's."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    exp = now.replace(hour=3, minute=30, second=0, microsecond=0)
+    return exp if now < exp else exp + timedelta(days=1)
+
+
+def complete_login(params: dict) -> None:
+    code = params.get("code")
+    if not code:
+        raise RuntimeError("Upstox did not return a login code")
+    exchange_code(code)
+
+
+def saved_at() -> float:
+    try:
+        return TOKEN_FILE.stat().st_mtime
+    except FileNotFoundError:
+        return 0.0
+
+
+def exchange_code(code: str) -> None:
+    r = httpx.post(f"{API}/v2/login/authorization/token", timeout=15,
+                   headers={"accept": "application/json"},
+                   data={"code": code, "client_id": config.upstox_api_key, "client_secret": config.upstox_api_secret,
+                         "redirect_uri": config.redirect_uri(NAME), "grant_type": "authorization_code"})
+    if r.status_code != 200:
+        raise RuntimeError(f"Upstox rejected the login ({r.status_code}): {r.text[:200]}")
+    body = r.json()
+    TOKEN_FILE.write_text(json.dumps({
+        "access_token": body["access_token"], "user": body.get("user_name", ""),
+        "expires_at": next_expiry().isoformat(),
+    }))
+    _state["error"] = ""
+
+
+def _login_token() -> str | None:
+    try:
+        t = json.loads(TOKEN_FILE.read_text())
+    except (FileNotFoundError, ValueError):
+        return None
+    if datetime.fromisoformat(t["expires_at"]) <= datetime.now(IST):
+        return None
+    return t["access_token"]
+
+
+def _token() -> str | None:
+    """A fresh daily login wins; otherwise the long-lived Analytics token from .env."""
+    return _login_token() or config.upstox_analytics_token.strip() or None
+
+
+def connected() -> bool:
+    return _token() is not None
+
+
+def status() -> dict:
+    user = ""
+    try:
+        user = json.loads(TOKEN_FILE.read_text()).get("user", "")
+    except (FileNotFoundError, ValueError):
+        pass
+    analytics = bool(config.upstox_analytics_token.strip()) and _login_token() is None
+    return {"name": NAME, "label": LABEL, "configured": configured() or analytics, "connected": connected(),
+            "user": "Analytics token (read-only, 1 year)" if analytics else user,
+            "error": _state["error"], "redirect_uri": config.redirect_uri(NAME),
+            "needs": "UPSTOX_API_KEY and UPSTOX_API_SECRET", "console": "account.upstox.com/developer/apps",
+            "supports_options": True}
+
+
+def disconnect() -> None:
+    TOKEN_FILE.unlink(missing_ok=True)
+
+
+def _headers() -> dict:
+    return {"Accept": "application/json", "Authorization": f"Bearer {_token()}"}
+
+
+def _get(path: str, **params):
+    r = httpx.get(f"{API}{path}", params=params or None, headers=_headers(), timeout=10)
+    if r.status_code == 401:
+        disconnect()
+        _state["error"] = ("Upstox rejected the token. If you use the Analytics token, generate a new one."
+                           if config.upstox_analytics_token.strip() else "Upstox session expired. Log in again.")
+        raise PermissionError(_state["error"])
+    r.raise_for_status()
+    return r.json()
+
+
+# ---------------------------------------------------------------- instruments
+def _load_instruments() -> dict:
+    global _instr
+    with _lock:
+        if _instr is not None:
+            return _instr
+        stale = not INSTR_FILE.exists() or time.time() - INSTR_FILE.stat().st_mtime > 20 * 3600
+        if stale:
+            r = httpx.get(INSTRUMENTS_URL, timeout=60, follow_redirects=True)
+            r.raise_for_status()
+            INSTR_FILE.write_bytes(r.content)
+        rows = json.loads(gzip.decompress(INSTR_FILE.read_bytes()))
+        eq, idx = {}, {}
+        for x in rows:
+            if x.get("segment") == "NSE_EQ" and x.get("instrument_type") == "EQ":
+                eq[x["trading_symbol"].upper()] = x["instrument_key"]
+            elif x.get("segment") == "NSE_INDEX":
+                idx[x.get("name") or x.get("trading_symbol")] = x["instrument_key"]
+        _instr = {"eq": eq, "idx": idx}
+        return _instr
+
+
+def instrument_key(symbol: str) -> str | None:
+    """RELIANCE.NS -> NSE_EQ|INE002A01018 ; ^NSEI -> NSE_INDEX|Nifty 50 ; BSE symbols are unsupported here."""
+    try:
+        ins = _load_instruments()
+    except Exception as e:  # noqa: BLE001 - instrument download problems just disable the feed
+        _state["error"] = f"Could not load Upstox instruments: {e}"
+        return None
+    if symbol in INDEX_NAMES:
+        return ins["idx"].get(INDEX_NAMES[symbol])
+    if symbol.endswith(".NS"):
+        return ins["eq"].get(symbol[:-3])
+    return None
+
+
+# ---------------------------------------------------------------- market data
+def parse_quotes(payload: dict, key_to_symbol: dict) -> list[dict]:
+    out = []
+    for v in (payload.get("data") or {}).values():
+        sym = key_to_symbol.get(v.get("instrument_token"))
+        if not sym or v.get("last_price") is None:
+            continue
+        last = float(v["last_price"])
+        net = v.get("net_change")
+        ohlc = v.get("ohlc") or {}
+        prev = last - float(net) if net is not None else float(ohlc.get("close") or last)
+        out.append({
+            "symbol": sym, "price": round(last, 2), "prev_close": round(prev, 2),
+            "change": round(last - prev, 2), "change_pct": round((last - prev) / prev * 100, 2) if prev else 0.0,
+            "day_high": round(float(ohlc.get("high") or last), 2), "day_low": round(float(ohlc.get("low") or last), 2),
+            "ok": True, "source": "upstox",
+        })
+    return out
+
+
+def fetch_quotes(symbols: list[str]) -> list[dict]:
+    """Real-time quotes for every mappable symbol; unmapped ones are simply absent from the result."""
+    key_to_symbol = {k: s for s in symbols if (k := instrument_key(s))}
+    if not key_to_symbol:
+        return []
+    try:
+        payload = _get("/v2/market-quote/quotes", instrument_key=",".join(key_to_symbol))
+    except PermissionError:
+        return []
+    except Exception as e:  # noqa: BLE001
+        _state["error"] = f"Upstox quote error: {e}"[:200]
+        return []
+    _state["error"] = ""
+    return parse_quotes(payload, key_to_symbol)
+
+
+_INTRADAY = {"1m": ("minutes", 1), "5m": ("minutes", 5), "15m": ("minutes", 15), "1h": ("hours", 1)}
+
+
+def parse_candles(payload: dict) -> pd.DataFrame:
+    rows = (payload.get("data") or {}).get("candles") or []
+    if not rows:
+        return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+    df = pd.DataFrame([r[:6] for r in rows], columns=["ts", "open", "high", "low", "close", "volume"])
+    df.index = pd.to_datetime(df.pop("ts"), utc=True).dt.tz_convert(IST)
+    return df.sort_index().astype(float)
+
+
+def intraday_candles(symbol: str, interval: str) -> pd.DataFrame | None:
+    """Today's candles from Upstox, or None when unavailable (caller falls back to Yahoo)."""
+    if interval not in _INTRADAY or not connected():
+        return None
+    key = instrument_key(symbol)
+    if not key:
+        return None
+    unit, n = _INTRADAY[interval]
+    try:
+        df = parse_candles(_get(f"/v3/historical-candle/intraday/{key}/{unit}/{n}"))
+    except Exception as e:  # noqa: BLE001
+        _state["error"] = f"Upstox candle error: {e}"[:200]
+        return None
+    return df if not df.empty else None
+
+
+def get_json(path: str, **params):
+    """Authenticated GET for modules that need endpoints beyond quotes/candles (e.g. options)."""
+    return _get(path, **params)

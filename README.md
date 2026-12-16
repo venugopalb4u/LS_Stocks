@@ -1,0 +1,41 @@
+# LS Stocks
+
+Indian-market (NSE) stock tracker: live watchlist, candlestick/line charts with RSI, MACD, moving averages, Bollinger Bands and pivot points (Classic, Fibonacci, Camarilla, CPR). Next: news, events, sector analysis, swing and long-term buy/sell signals, and email/WhatsApp/in-app alerts. FastAPI + React (Vite, TypeScript), SQLite. Runs on a PC now, hosted later.
+
+## Run
+
+```
+cd backend
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+cd ..\frontend
+npm install
+cd ..
+run-all.cmd
+```
+
+Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd backend && .venv\Scripts\python -m pytest`.
+
+## Status
+
+Done: watchlist, NSE history/quotes via yfinance (~15 min delayed), indicators (RSI, MACD, SMA/EMA, Bollinger, ATR, 4 pivot types), interactive charts, live prices over WebSocket, news (Google News RSS + word-list sentiment), events (earnings, dividends, splits), sector strength (Nifty sector indices), swing and long-term signal engines, ranked Opportunities table, Sectors heatmap.
+
+Signals: each factor scores -1..+1, the weighted sum gives BUY/SELL/WATCH. Swing weights: trend 20, MACD 20, RSI 15, pivots 15, volume 10, news 10, sector 10 (BUY at +0.30, needs reward:risk 1.5+, held at WATCH when results are within 2 days). Long-term adds fundamentals (ROE, debt, growth, P/E), 200-day trend and dips; labels ACCUMULATE / HOLD / REDUCE. Weights live in `backend/app/signals.py` and should be tuned with the backtester.
+
+Alerts: a scan runs every 15 min on weekdays 9:00-16:00 IST. An alert fires when a signal *changes* to BUY/SELL (once per stock/profile/day), when results are within 3 days, and as a morning digest. In-app alerts always arrive (bell count, toast, Alerts page); email and WhatsApp are optional, held during quiet hours and sent together afterwards. Configure under *Settings*.
+
+## Optional setup (backend/.env, copy from .env.example)
+
+- **Broker login (Upstox, Angel One, Fyers):** one-time, create an app with each broker you use and register the redirect URL `http://localhost:8201/api/brokers/<upstox|angelone|fyers>/callback`; put its key/secret in `.env` (see `.env.example`) and restart. Then *Settings, Log in with ...* signs you in on the broker own page. Tokens expire daily, so log in each morning. Real-time quotes (every 2 s) and today intraday candles replace delayed Yahoo data; anything the broker cannot map falls back to Yahoo. If several are connected, the latest login is used. Only Upstox is verified-by-design for the option chain; Angel One and Fyers logins are untested against the live APIs.
+- **Email:** SMTP_HOST/PORT/USER/PASSWORD (Gmail: smtp.gmail.com, 465, an app password).
+- **WhatsApp:** Meta WhatsApp Cloud API. WHATSAPP_TOKEN, WHATSAPP_PHONE_ID and an approved message template (one text variable) in WHATSAPP_TEMPLATE; without a template only numbers that messaged you in the last 24 h receive messages.
+
+Backtest (*Backtest* page, `backend/app/backtest.py`): replays the swing signal on up to 10 years of daily data with no look-ahead (entry at next open, stop wins ties, gaps fill at the open, costs both sides), reports win rate, profit factor, drawdown vs buy-and-hold, per-stock results and which factors helped. News, results dates and the long-term signal cannot be backtested.
+
+Options OI (*Option Chain* tab, `backend/app/options.py`): Upstox option chain per expiry with an OI signal (PCR, max pain, put/call OI walls as support/resistance, fresh put vs call writing, long/short buildup). Needs the Upstox login and an F&O stock or index. The Ideas table gets an *Options OI* column.
+
+UI: light theme (Inter font) with a top bar of live NIFTY/BANKNIFTY, watchlist panel on the left and a navigation rail on the right.
+
+Planned: Docker for hosting.
+
+Not financial advice.

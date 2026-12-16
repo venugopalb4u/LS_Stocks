@@ -1,0 +1,24 @@
+const P: Record<string, string> = {
+  watch: 'M4 6h16M4 12h16M4 18h10',
+  chart: 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6',
+  options: 'M4 5h16v14H4zM4 10h16M10 5v14M15 5v14',
+  target: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 11.5a.5.5 0 100 1',
+  sectors: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  bell: 'M6 16V11a6 6 0 1112 0v5l1.5 2h-15zM10 21h4',
+  flask: 'M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M8 15h8',
+  gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM19 12l2-1-2-4-2 1a7 7 0 00-2-1l-.5-2h-5L9 8a7 7 0 00-2 1l-2-1-2 4 2 1a7 7 0 000 2l-2 1 2 4 2-1a7 7 0 002 1l.5 2h5l.5-2a7 7 0 002-1l2 1 2-4-2-1a7 7 0 000-2z',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
+  close: 'M6 6l12 12M18 6L6 18',
+  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z',
+  ideas: 'M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.9.7 1.5 1.5 1.5 2.1h4c0-.6.6-1.4 1.5-2.1A6 6 0 0012 3z',
+  plus: 'M12 5v14M5 12h14',
+}
+
+export default function Icon({ name, size = 20 }: { name: keyof typeof P; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={P[name]} />
+    </svg>
+  )
+}

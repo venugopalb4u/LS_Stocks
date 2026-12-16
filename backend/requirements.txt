@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2
+pydantic-settings
+yfinance
+pandas
+numpy
+tzdata
+pytest
+httpx

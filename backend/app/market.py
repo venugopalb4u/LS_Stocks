@@ -1,0 +1,214 @@
+"""Market data via yfinance (NSE). Delayed ~15 min; swap `fetch_*` for a broker feed later."""
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, time as dtime
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import yfinance as yf
+
+IST = ZoneInfo("Asia/Kolkata")
+
+# interval -> (yfinance interval, yfinance period)
+INTERVALS = {
+    "1m": ("1m", "5d"),
+    "5m": ("5m", "1mo"),
+    "15m": ("15m", "1mo"),
+    "1h": ("60m", "3mo"),
+    "1d": ("1d", "2y"),
+    "1wk": ("1wk", "10y"),
+}
+
+_cache: dict = {}
+_lock = threading.Lock()
+_pool = ThreadPoolExecutor(max_workers=8)
+
+
+_key_locks: dict = {}
+
+
+def _cached(key, ttl, fn):
+    """TTL cache. The timestamp is taken *after* fn finishes (slow Yahoo calls used to expire instantly),
+    and concurrent callers for the same key wait for one fetch instead of each starting their own."""
+    with _lock:
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        lk = _key_locks.setdefault(key, threading.Lock())
+    with lk:
+        with _lock:
+            hit = _cache.get(key)
+            if hit and time.time() - hit[0] < ttl:
+                return hit[1]
+        value = fn()
+        with _lock:
+            _cache[key] = (time.time(), value)
+        return value
+
+
+def normalize_symbol(raw: str) -> str:
+    """RELIANCE -> RELIANCE.NS ; keep .NS/.BO suffixes and ^indices as typed."""
+    s = raw.strip().upper().replace(" ", "")
+    if not s:
+        raise ValueError("Enter a symbol")
+    if s.startswith("^") or s.endswith(".NS") or s.endswith(".BO"):
+        return s
+    return s + ".NS"
+
+
+def is_market_open(now: datetime | None = None) -> bool:
+    """NSE regular session, Mon-Fri 09:15-15:30 IST (exchange holidays not modelled yet)."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    return now.weekday() < 5 and dtime(9, 15) <= now.time() <= dtime(15, 30)
+
+
+def _to_frame(raw: pd.DataFrame) -> pd.DataFrame:
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+    if isinstance(raw.columns, pd.MultiIndex):
+        raw.columns = raw.columns.get_level_values(0)
+    df = raw.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]].dropna(subset=["close"])
+    idx = df.index
+    idx = idx.tz_localize(IST) if idx.tz is None else idx.tz_convert(IST)
+    df.index = idx
+    return df
+
+
+def fetch_history(symbol: str, interval: str) -> pd.DataFrame:
+    yf_interval, period = INTERVALS[interval]
+
+    def go():
+        df = _to_frame(yf.Ticker(symbol).history(period=period, interval=yf_interval, auto_adjust=False))
+        return _with_live_today(symbol, interval, df)
+
+    return _cached(("hist", symbol, interval), 45 if interval.endswith("m") or interval == "1h" else 300, go)
+
+
+def _with_live_today(symbol: str, interval: str, df: pd.DataFrame) -> pd.DataFrame:
+    """Yahoo intraday bars lag ~15 min; replace today's bars with Upstox's real-time ones when connected."""
+    if interval in ('1d', '1wk') or df.empty:
+        return df
+    from . import brokers
+    broker = brokers.active()
+    live = broker.intraday_candles(symbol, interval) if broker else None
+    if live is None:
+        return df
+    today = datetime.now(IST).date()
+    return pd.concat([df[df.index.date < today], live[live.index.date == today]])
+
+
+def fetch_daily(symbol: str) -> pd.DataFrame:
+    return fetch_history(symbol, "1d")
+
+
+def previous_session_hlc(symbol: str):
+    """H/L/C of the last *completed* trading day, used for pivot points."""
+    d = fetch_daily(symbol)
+    if d.empty:
+        return None
+    today = datetime.now(IST).date()
+    done = d[d.index.date < today] if is_market_open() or d.index[-1].date() == today else d
+    if done.empty:
+        return None
+    r = done.iloc[-1]
+    return float(r["high"]), float(r["low"]), float(r["close"]), done.index[-1].date().isoformat()
+
+
+def _quote_one(symbol: str) -> dict:
+    try:
+        fi = yf.Ticker(symbol).fast_info
+        last = float(fi["last_price"])
+        prev = float(fi["previous_close"])
+        return {
+            "symbol": symbol,
+            "price": round(last, 2),
+            "prev_close": round(prev, 2),
+            "change": round(last - prev, 2),
+            "change_pct": round((last - prev) / prev * 100, 2) if prev else 0.0,
+            "day_high": round(float(fi["day_high"]), 2),
+            "day_low": round(float(fi["day_low"]), 2),
+            "ok": True,
+        }
+    except Exception as e:  # noqa: BLE001 - provider errors are varied; report per symbol
+        return {"symbol": symbol, "ok": False, "error": str(e)[:120]}
+
+
+def _yahoo_quotes(symbols: list[str]) -> dict[str, dict]:
+    """One batched Yahoo request for all symbols (per-symbol fast_info calls piled up and starved chart loads)."""
+
+    def go():
+        try:
+            raw = yf.download(symbols, period="5d", interval="1d", group_by="ticker", progress=False,
+                              auto_adjust=False, threads=False)
+        except Exception:  # noqa: BLE001
+            raw = None
+        out = {}
+        for s in symbols:
+            try:
+                d = raw[s].dropna(subset=["Close"])
+                last, prev = float(d["Close"].iloc[-1]), float(d["Close"].iloc[-2])
+                out[s] = {"symbol": s, "price": round(last, 2), "prev_close": round(prev, 2),
+                          "change": round(last - prev, 2), "change_pct": round((last - prev) / prev * 100, 2),
+                          "day_high": round(float(d["High"].iloc[-1]), 2), "day_low": round(float(d["Low"].iloc[-1]), 2),
+                          "ok": True}
+            except Exception:  # noqa: BLE001 - fall back to the slower per-symbol call
+                out[s] = _cached(("q", s), 4, lambda s=s: _quote_one(s))
+        return out
+
+    return _cached(("yq", tuple(sorted(symbols))), 4, go)
+
+
+def fetch_quotes(symbols: list[str]) -> list[dict]:
+    """Real-time quotes from the connected broker, Yahoo (delayed) for everything else."""
+    from . import brokers
+    broker = brokers.active()
+    live: dict[str, dict] = {}
+    if broker and symbols:
+        live = {q['symbol']: q for q in _cached((broker.NAME, tuple(sorted(symbols))), 1.5, lambda: broker.fetch_quotes(symbols))}
+    rest = [s for s in symbols if s not in live]
+    yq = _yahoo_quotes(rest) if rest else {}
+    out = []
+    for s in symbols:
+        out.append(live[s] if s in live else {**yq[s], 'source': 'yahoo'})
+    return out
+
+
+def display_name(symbol: str) -> str:
+    def go():
+        try:
+            info = yf.Ticker(symbol).get_info()
+            return info.get("longName") or info.get("shortName") or symbol
+        except Exception:  # noqa: BLE001
+            return symbol
+
+    return _cached(("name", symbol), 86400, go)
+
+
+def get_profile(symbol: str) -> dict:
+    """Company name, sector/industry and key fundamentals (cached for a day)."""
+
+    def go():
+        try:
+            i = yf.Ticker(symbol).get_info()
+        except Exception:  # noqa: BLE001
+            i = {}
+        keys = ["trailingPE", "returnOnEquity", "debtToEquity", "earningsGrowth", "revenueGrowth",
+                "fiftyTwoWeekHigh", "fiftyTwoWeekLow", "marketCap", "dividendYield"]
+        return {
+            "name": i.get("longName") or i.get("shortName") or symbol,
+            "sector": i.get("sector"),
+            "industry": i.get("industry"),
+            **{k: i.get(k) for k in keys},
+        }
+
+    return _cached(("profile", symbol), 86400, go)
+
+
+def fetch_range_daily(symbol: str, years: int) -> pd.DataFrame:
+    """Long daily history for backtesting (split-adjusted by Yahoo, not dividend-adjusted)."""
+
+    def go():
+        return _to_frame(yf.Ticker(symbol).history(period=f"{years + 1}y", interval="1d", auto_adjust=False))
+
+    return _cached(("range", symbol, years), 3600, go)

@@ -1,0 +1,55 @@
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+DATA_DIR.mkdir(exist_ok=True)
+
+
+class Config(BaseSettings):
+    """Secrets and provider credentials, read from backend/.env (never committed)."""
+    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
+
+    # Upstox: create an app at https://account.upstox.com/developer/apps
+    upstox_api_key: str = ""
+    upstox_api_secret: str = ""
+    # Optional one-year read-only token (Upstox developer apps > Analytics > Generate Token): no daily login needed
+    upstox_analytics_token: str = ""
+    upstox_redirect_uri: str = ""  # optional override; default is api_url + /api/brokers/upstox/callback
+
+    # Fyers: create an app at https://myapi.fyers.in/dashboard
+    fyers_app_id: str = ""
+    fyers_secret: str = ""
+
+    # Angel One SmartAPI: create an app at https://smartapi.angelone.in/ (publisher login needs only the API key)
+    angel_api_key: str = ""
+
+    # Public address of this API, used to build each broker's redirect (callback) URL
+    api_url: str = "http://localhost:8201"
+
+    # Email (SMTP). For Gmail use smtp.gmail.com:465 with an app password.
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+
+    # WhatsApp Cloud API (Meta). Business-initiated messages need an approved template.
+    whatsapp_token: str = ""
+    whatsapp_phone_id: str = ""
+    whatsapp_template: str = ""
+    whatsapp_template_lang: str = "en"
+
+    # Where the browser lands after Upstox login
+    web_url: str = "http://localhost:5191"
+
+
+    def redirect_uri(self, broker: str) -> str:
+        """The URL each broker sends the user back to after login; register exactly this in the broker's app."""
+        if broker == "upstox" and self.upstox_redirect_uri:
+            return self.upstox_redirect_uri
+        return f"{self.api_url.rstrip('/')}/api/brokers/{broker}/callback"
+
+
+config = Config()

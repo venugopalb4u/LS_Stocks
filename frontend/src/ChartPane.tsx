@@ -1,0 +1,233 @@
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { api, type Candles, type PivotType, type Quote } from './api'
+import IndicatorPicker from './IndicatorPicker'
+import { loadInd, saveInd, type IndSettings } from './indicatorCalc'
+import { byId, defaultParams, loadExtras, MAX_PANES, saveExtras, type ExtraInd, type Params } from './indicatorLib'
+import StockChart, { type Overlays } from './StockChart'
+import type { Theme } from './theme'
+import { fmt, short } from './util'
+import { avgRatio, fmtVol } from './volume'
+
+export const INTERVALS = ['1m', '5m', '15m', '1h', '1d', '1wk']
+export const INTERVAL_LABEL: Record<string, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1H', '1d': '1D', '1wk': '1W' }
+
+const PIVOTS: { id: PivotType | 'off'; label: string }[] = [
+  { id: 'off', label: 'Pivots: off' },
+  { id: 'classic', label: 'Pivots: Classic' },
+  { id: 'fibonacci', label: 'Pivots: Fibonacci' },
+  { id: 'camarilla', label: 'Pivots: Camarilla' },
+  { id: 'cpr', label: 'Pivots: CPR' },
+]
+
+/** What "Save layout" remembers: the chart's own settings (not the stock, not the drawings, which are saved per stock). */
+interface Layout {
+  interval: string; chartType: 'candles' | 'line'; pivotType: PivotType | 'off'; pivotRates: boolean; showLevels: boolean
+  overlays: Overlays; ind: IndSettings; extras: ExtraInd[]
+}
+function loadLayout(key: string): Layout | null {
+  try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null }
+}
+
+interface Props {
+  symbol: string
+  quote?: Quote
+  levels?: { entry: number; stop?: number; target: number } | null
+  theme: Theme
+  marketOpen: boolean
+  cache: MutableRefObject<Map<string, Candles>>
+  defaultInterval: string
+  compact?: boolean // split view: indicator controls tuck behind a "Tools" button
+  warm?: boolean // pre-load the other timeframes in the background
+  onClose?: () => void
+}
+
+/** One chart with its own timeframe, indicator switches and candle loading. */
+export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose }: Props) {
+  const layoutKey = compact ? 'ls-layout-2' : 'ls-layout' // the split chart keeps its own layout
+  const [L] = useState(() => loadLayout(layoutKey))
+  const [saved, setSaved] = useState(false)
+  const [interval, setIntervalSel] = useState(L?.interval ?? defaultInterval)
+  const [chartType, setChartType] = useState<'candles' | 'line'>(L?.chartType ?? 'candles')
+  const [pivotType, setPivotType] = useState<PivotType | 'off'>(L?.pivotType ?? 'fibonacci')
+  const [pivotRates, setPivotRates] = useState(L?.pivotRates ?? false)
+  const [showLevels, setShowLevels] = useState(L?.showLevels ?? true)
+  const [menu, setMenu] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [picker, setPicker] = useState(false)
+  // ▴/▾ collapses the whole control bar to just the timeframes, giving the chart more room
+  const [barOpen, setBarOpen] = useState(() => localStorage.getItem('ls-bar-open') !== '0')
+  const toggleBar = () => setBarOpen((o) => { localStorage.setItem('ls-bar-open', o ? '0' : '1'); return !o })
+  const [extras, setExtrasState] = useState<ExtraInd[]>(() => L?.extras ?? loadExtras())
+  const setExtras = (fn: (cur: ExtraInd[]) => ExtraInd[]) => setExtrasState((cur) => { const n = fn(cur); saveExtras(n); return n })
+  const onExtras = {
+    toggle: (id: string) => setExtras((c) => c.map((x) => (x.id === id ? { ...x, shown: !x.shown } : x))),
+    setParams: (id: string, p: Params) => setExtras((c) => c.map((x) => (x.id === id ? { ...x, params: p } : x))),
+    remove: (id: string) => setExtras((c) => c.filter((x) => x.id !== id)),
+  }
+  // returns an error message (shown under the row) or null when added
+  const addExtra = (id: string): string | null => {
+    const def = byId(id)
+    if (!def || extras.some((x) => x.id === id)) return null
+    if (def.kind === 'pane' && extras.filter((x) => byId(x.id)?.kind === 'pane').length >= MAX_PANES)
+      return `You can have ${MAX_PANES} panel indicators at once. Remove one first.`
+    setExtras((c) => [...c, { id, shown: true, params: defaultParams(def) }])
+    return null
+  }
+  const [ind, setIndState] = useState<IndSettings>(() => (L?.ind ? { ...loadInd(), ...L.ind } : loadInd()))
+  const setInd = (p: Partial<IndSettings>) => setIndState((cur) => { const n = { ...cur, ...p }; saveInd(n); return n })
+  const [overlays, setOverlays] = useState<Overlays>(() => ({ sma20: true, sma50: true, sma200: false, bb: false, trend: true, zigzag: true, range: true, bigVolume: true, bigVolumeTimes: Number(localStorage.getItem('ls-vol-times')) || 2.5, zigzagMult: Number(localStorage.getItem('ls-zz-mult')) || 2.5, ...L?.overlays }))
+  const [data, setData] = useState<Candles | null>(null)
+  const [err, setErr] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  // Switching shows the last copy instantly (if any) and refreshes behind it; with nothing cached the old chart is
+  // cleared so a slow load is never mistaken for "not updating".
+  useEffect(() => {
+    if (!symbol) { setData(null); return }
+    const key = `${symbol}|${interval}`
+    const cached = cache.current.get(key) ?? null
+    setData(cached); setErr(''); setLoading(!cached)
+    let cancelled = false
+    const load = () => {
+      api.candles(symbol, interval)
+        .then((d) => { cache.current.set(key, d); if (!cancelled) { setData(d); setErr('') } })
+        .catch((e) => { if (!cancelled) setErr(e.message) })
+        .finally(() => { if (!cancelled) setLoading(false) })
+    }
+    load()
+    const timers = warm
+      ? INTERVALS.filter((i) => i !== interval && !cache.current.has(`${symbol}|${i}`)).map((i, n) =>
+          window.setTimeout(() => {
+            api.candles(symbol, i).then((d) => cache.current.set(`${symbol}|${i}`, d)).catch(() => {})
+          }, 4000 + n * 3000))
+      : []
+    const intraday = interval !== '1d' && interval !== '1wk'
+    const t = window.setInterval(load, intraday && marketOpen ? 30000 : 300000)
+    return () => { cancelled = true; window.clearInterval(t); timers.forEach(window.clearTimeout) }
+  }, [symbol, interval, marketOpen, cache, warm])
+
+  // Clears every filter for good (not a hide/show mode): add back only the ones you want, one after the other
+  const isClean = !overlays.sma20 && !overlays.sma50 && !overlays.sma200 && !overlays.bb && pivotType === 'off' && !showLevels
+    && !ind.showRsi && !ind.showMacd && !extras.some((x) => x.shown)
+  function cleanChart() {
+    setOverlays((o) => ({ ...o, sma20: false, sma50: false, sma200: false, bb: false, range: true }))
+    setPivotType('off'); setPivotRates(false); setShowLevels(false)
+    setInd({ showRsi: false, showMacd: false })
+    setExtras((cur) => cur.map((x) => ({ ...x, shown: false })))
+  }
+
+  function saveLayout() {
+    const l: Layout = { interval, chartType, pivotType, pivotRates, showLevels, overlays, ind, extras }
+    localStorage.setItem(layoutKey, JSON.stringify(l))
+    saveInd(ind); saveExtras(extras)
+    setSaved(true); window.setTimeout(() => setSaved(false), 2000)
+  }
+
+  const [hover, setHover] = useState<number | null>(null)
+  const last = data && data.time.length ? data.time.length - 1 : -1
+  // the bar shown in the legend: the one under the crosshair, else the latest
+  const bi = data && hover !== null && hover >= 0 && hover <= last ? hover : last
+  const ohlcCls = bi >= 0 ? (data!.close[bi] >= data!.open[bi] ? 'up' : 'down') : ''
+  const prevClose = data && bi > 0 ? data.close[bi - 1] : data && bi === 0 ? data.open[0] : 0
+  const chg = data && bi >= 0 ? data.close[bi] - prevClose : 0
+  const chgPct = prevClose ? (chg / prevClose) * 100 : 0
+  const activeCount = [overlays.trend, overlays.zigzag, overlays.range !== false, overlays.sma20, overlays.sma50, overlays.sma200, overlays.bb, ind.showRsi, ind.showMacd, showLevels, pivotType !== 'off'].filter(Boolean).length
+  // the Indicators menu closes when you click anywhere else
+  useEffect(() => {
+    if (!menu) return
+    const away = (e: PointerEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false) }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [menu])
+
+  return (
+    <div className="fillcol pane">
+      <div className="toolbar">
+        <button className="arrowbtn" title={barOpen ? 'Hide the chart controls (more room for the chart)' : 'Show the chart controls'} onClick={toggleBar}>{barOpen ? '▴' : '▾'}</button>
+        {onClose && <button className="iconbtn sm" title="Close this chart" onClick={onClose}>×</button>}
+        <div className="seg">
+          {INTERVALS.map((i) => <button key={i} className={i === interval ? 'on' : ''} onClick={() => setIntervalSel(i)}>{INTERVAL_LABEL[i]}</button>)}
+        </div>
+        {barOpen && (
+          <>
+            <div className="seg">
+              <button className={chartType === 'candles' ? 'on' : ''} onClick={() => setChartType('candles')}>Candles</button>
+              <button className={chartType === 'line' ? 'on' : ''} onClick={() => setChartType('line')}>Line</button>
+            </div>
+            <div className="menuwrap" ref={menuRef}>
+              <div className="seg"><button className={menu ? 'on' : ''} onClick={() => setMenu(!menu)} title="Choose what is drawn on the chart">Indicators{activeCount ? ` (${activeCount})` : ''} ▾</button></div>
+              {menu && (
+                <div className="indmenu">
+                  <div className="grp"><b>Lines</b>
+                    {(['trend', 'zigzag', 'range', 'bigVolume'] as const).map((k) => (
+                      <label key={k} title={k === 'bigVolume' ? 'Thick bars where volume is far above its 20-bar average (set the level below)' : k === 'range' ? "Horizontal lines at the highest high and lowest low of the last 30 visible candles' peaks and troughs" : k === 'zigzag' ? 'Swing highs and lows labelled HH / HL (higher) and LH / LL (lower)' : 'Trend line and channel through the visible bars'}>
+                        <input type="checkbox" checked={k === 'bigVolume' ? overlays[k] !== false : !!overlays[k]} onChange={() => setOverlays({ ...overlays, [k]: k === 'bigVolume' ? overlays[k] === false : !overlays[k] })} />{k === 'trend' ? 'Trend channel' : k === 'zigzag' ? 'ZigZag (HH/HL/LH/LL)' : k === 'range' ? 'Range high / low' : 'Big volume days'}
+                      </label>
+                    ))}
+                    {overlays.bigVolume !== false && (
+                      <select className="zzsens" value={overlays.bigVolumeTimes ?? 2.5} title="Big volume level: how many times the 20-bar average a bar must trade to be highlighted"
+                        onChange={(e) => { localStorage.setItem('ls-vol-times', e.target.value); setOverlays({ ...overlays, bigVolumeTimes: Number(e.target.value) }) }}>
+                        {[1.5, 2, 2.5, 3, 4, 5].map((x) => <option key={x} value={x}>Big volume: {x}× average or more</option>)}
+                      </select>
+                    )}
+                    {overlays.zigzag && (
+                      <select className="zzsens" value={overlays.zigzagMult ?? 2.5} title="ZigZag sensitivity: how big a reversal must be to count as a swing"
+                        onChange={(e) => { localStorage.setItem('ls-zz-mult', e.target.value); setOverlays({ ...overlays, zigzagMult: Number(e.target.value) }) }}>
+                        <option value={1.2}>ZigZag: very fine</option>
+                        <option value={1.8}>ZigZag: fine</option>
+                        <option value={2.5}>ZigZag: normal</option>
+                        <option value={4}>ZigZag: coarse</option>
+                        <option value={6}>ZigZag: very coarse</option>
+                      </select>
+                    )}
+                  </div>
+                  <div className="grp"><b>Averages</b>
+                    {(['sma20', 'sma50', 'sma200', 'bb'] as const).map((k) => (
+                      <label key={k}><input type="checkbox" checked={!!overlays[k]} onChange={() => setOverlays({ ...overlays, [k]: !overlays[k] })} />{k === 'bb' ? 'Bollinger bands' : k.toUpperCase().replace('SMA', 'SMA ')}</label>
+                    ))}
+                  </div>
+                  <div className="grp"><b>Panels</b>
+                    <label><input type="checkbox" checked={ind.showRsi} onChange={() => setInd({ showRsi: !ind.showRsi })} />RSI</label>
+                    <label><input type="checkbox" checked={ind.showMacd} onChange={() => setInd({ showMacd: !ind.showMacd })} />MACD</label>
+                    <label title="Swing entry / stop / target"><input type="checkbox" checked={showLevels} onChange={() => setShowLevels(!showLevels)} />Trade levels</label>
+                  </div>
+                  <div className="grp"><b>Pivots</b>
+                    <select value={pivotType} onChange={(e) => setPivotType(e.target.value as PivotType | 'off')}>
+                      {PIVOTS.map((p) => <option key={p.id} value={p.id}>{p.label.replace('Pivots: ', '')}</option>)}
+                    </select>
+                    {pivotType !== 'off' && <label title="Show the price of the current pivot levels on the right of each line"><input type="checkbox" checked={pivotRates} onChange={() => setPivotRates(!pivotRates)} />Pivot rates</label>}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="seg">
+              <button className={picker ? 'on' : ''} onClick={() => setPicker(!picker)} title="Search and add more indicators (Supertrend, VWAP, Stochastic, ADX ...)">ƒx{extras.length ? ` (${extras.length})` : ''}</button>
+            </div>
+            <div className="seg">
+              <button className={isClean ? 'on' : ''} onClick={cleanChart} title="Selecting it clears every indicator, pivot and level (only price, volume, trend line, ZigZag and range stay). It lights up while the chart is clean and goes off by itself as soon as you add one back.">Clean</button>
+              <button className={saved ? 'on' : ''} onClick={saveLayout} title="Save this chart layout (timeframe, chart type, indicators, pivots, ZigZag and panel sizes). It opens like this next time.">{saved ? '✓ Saved' : 'Save'}</button>
+            </div>
+          </>
+        )}
+      </div>
+      {err && <div className="banner">{err}</div>}
+      <div className="chartwrap">
+        <div className="ohlc">
+          <b>{short(symbol)}</b> · {INTERVAL_LABEL[interval]} · NSE
+          {last >= 0 && data && (
+            <span className={ohlcCls}> &nbsp;O {fmt(data.open[bi])} &nbsp;H {fmt(data.high[bi])} &nbsp;L {fmt(data.low[bi])} &nbsp;C {fmt(data.close[bi])} &nbsp;{chg >= 0 ? '+' : ''}{fmt(chg)} ({chg >= 0 ? '+' : ''}{chgPct.toFixed(2)}%) &nbsp;Vol {fmtVol(data.volume[bi])}{avgRatio(data.volume, bi) !== null && ` (${avgRatio(data.volume, bi)!.toFixed(1)}× avg)`}</span>
+          )}
+          {!compact && pivotType !== 'off' && data?.pivots && (
+            <span className="muted"> &nbsp;· Pivots {PIVOTS.find((p) => p.id === pivotType)?.label.replace('Pivots: ', '')} (from {data.pivots.based_on})</span>
+          )}
+        </div>
+        {picker && <IndicatorPicker active={new Set(extras.map((x) => x.id))} onAdd={addExtra} onRemove={onExtras.remove} onClose={() => setPicker(false)} />}
+        {loading && !data && <div className="loadmid">Loading {INTERVAL_LABEL[interval]} chart…</div>}
+        {data && (
+          <StockChart data={data} chartType={chartType} overlays={overlays} pivotType={pivotType}
+            pivotRates={pivotRates} showPanes ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={quote} levels={showLevels ? levels : null} theme={theme} />
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,521 @@
+﻿import asyncio
+from urllib.parse import quote
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import RedirectResponse
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from concurrent.futures import ThreadPoolExecutor
+
+from . import events as events_mod
+from . import indicators, market, news as news_mod, sectors
+from . import alerts as alerts_mod, backtest, brokers, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
+from .analysis import analyze
+from .config import config
+from .db import Alert, WatchItem, WatchList, WatchMember, engine, init_db
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    alerts_mod.attach_loop(asyncio.get_running_loop())
+    task = asyncio.create_task(alerts_mod.scheduler())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="LS Stocks API", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5191", "http://127.0.0.1:5191"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _watch_symbols() -> list[str]:
+    with Session(engine) as s:
+        return [w.symbol for w in s.query(WatchItem).order_by(WatchItem.added_at, WatchItem.symbol)]
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "market_open": market.is_market_open(), "live_feed": brokers.label() or False}
+
+
+# ---------- watchlist ----------
+class AddSymbol(BaseModel):
+    symbol: str
+    list_id: int | None = None
+
+
+class ListName(BaseModel):
+    name: str
+
+
+@app.get("/api/watchlist")
+def get_watchlist():
+    with Session(engine) as s:
+        return [{"symbol": w.symbol, "name": w.name} for w in s.query(WatchItem).order_by(WatchItem.added_at)]
+
+
+@app.post("/api/watchlist", status_code=201)
+def add_to_watchlist(body: AddSymbol):
+    try:
+        symbol = market.normalize_symbol(body.symbol)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    with Session(engine) as s:
+        lst = s.get(WatchList, body.list_id) if body.list_id else s.query(WatchList).order_by(WatchList.id).first()
+        if not lst:
+            raise HTTPException(404, "That watchlist no longer exists")
+        list_id, list_name = lst.id, lst.name
+        if s.get(WatchMember, (list_id, symbol)):
+            raise HTTPException(409, f"{symbol} is already in {list_name}")
+        tracked = s.get(WatchItem, symbol) is not None
+    if not tracked and market.fetch_history(symbol, "1d").empty:
+        raise HTTPException(404, f"No market data found for {symbol}. Use the NSE symbol, e.g. TATAMOTORS")
+    with Session(engine) as s:
+        if not tracked:
+            s.add(WatchItem(symbol=symbol, name=market.display_name(symbol)))
+        s.add(WatchMember(list_id=list_id, symbol=symbol))
+        s.commit()
+    return {"symbol": symbol}
+
+
+def _drop_orphans(s: Session, symbols: list[str]) -> None:
+    """Stop tracking a stock once it is in no list."""
+    s.flush()
+    for sym in symbols:
+        if not s.query(WatchMember).filter(WatchMember.symbol == sym).first():
+            item = s.get(WatchItem, sym)
+            if item:
+                s.delete(item)
+
+
+@app.delete("/api/watchlist/{symbol}", status_code=204)
+def remove_from_watchlist(symbol: str, list_id: int | None = None):
+    symbol = symbol.upper()
+    with Session(engine) as s:
+        if not s.get(WatchItem, symbol):
+            raise HTTPException(404, "Not in watchlist")
+        q = s.query(WatchMember).filter(WatchMember.symbol == symbol)
+        if list_id is not None:
+            q = q.filter(WatchMember.list_id == list_id)
+        q.delete()
+        _drop_orphans(s, [symbol])
+        s.commit()
+
+
+# ---------- named watchlists ----------
+def _list_name(raw: str, s: Session, own_id: int | None = None) -> str:
+    name = " ".join(raw.split())
+    if not name:
+        raise HTTPException(422, "Enter a name for the list")
+    if len(name) > 30:
+        raise HTTPException(422, "Keep the name to 30 characters or fewer")
+    if any(x.name.lower() == name.lower() and x.id != own_id for x in s.query(WatchList)):
+        raise HTTPException(422, f"You already have a list called {name}")
+    return name
+
+
+@app.get("/api/lists")
+def get_lists():
+    with Session(engine) as s:
+        members = s.query(WatchMember).all()
+        return [{"id": x.id, "name": x.name, "symbols": [m.symbol for m in members if m.list_id == x.id]}
+                for x in s.query(WatchList).order_by(WatchList.id)]
+
+
+@app.post("/api/lists", status_code=201)
+def create_list(body: ListName):
+    with Session(engine) as s:
+        if s.query(WatchList).count() >= 10:
+            raise HTTPException(422, "You can have up to 10 watchlists")
+        lst = WatchList(name=_list_name(body.name, s))
+        s.add(lst)
+        s.commit()
+        return {"id": lst.id, "name": lst.name, "symbols": []}
+
+
+@app.put("/api/lists/{list_id}", status_code=204)
+def rename_list(list_id: int, body: ListName):
+    with Session(engine) as s:
+        lst = s.get(WatchList, list_id)
+        if not lst:
+            raise HTTPException(404, "That watchlist no longer exists")
+        lst.name = _list_name(body.name, s, list_id)
+        s.commit()
+
+
+@app.delete("/api/lists/{list_id}", status_code=204)
+def delete_list(list_id: int):
+    with Session(engine) as s:
+        lst = s.get(WatchList, list_id)
+        if not lst:
+            raise HTTPException(404, "That watchlist no longer exists")
+        if s.query(WatchList).count() <= 1:
+            raise HTTPException(422, "Keep at least one watchlist")
+        syms = [m.symbol for m in s.query(WatchMember).filter(WatchMember.list_id == list_id)]
+        s.query(WatchMember).filter(WatchMember.list_id == list_id).delete()
+        s.delete(lst)
+        _drop_orphans(s, syms)
+        s.commit()
+
+
+INDEX_TICKERS = ["^NSEI", "^NSEBANK"]
+
+
+# ---------- quotes ----------
+@app.get("/api/quotes")
+def quotes(symbols: str | None = None):
+    syms = [x for x in symbols.split(",") if x] if symbols else _watch_symbols()
+    return {"market_open": market.is_market_open(), "quotes": market.fetch_quotes(syms)}
+
+
+@app.websocket("/ws/quotes")
+async def ws_quotes(ws: WebSocket):
+    """Pushes watchlist quotes every few seconds (faster while the market is open)."""
+    await ws.accept()
+    loop = asyncio.get_running_loop()
+    try:
+        while True:
+            syms = await loop.run_in_executor(None, _watch_symbols)
+            syms = syms + [i for i in INDEX_TICKERS if i not in syms]
+            data = await loop.run_in_executor(None, market.fetch_quotes, syms)
+            open_ = market.is_market_open()
+            await ws.send_json({"market_open": open_, "live_feed": brokers.label() or False, "quotes": data})
+            await asyncio.sleep((2 if brokers.active() else 5) if open_ else 30)
+    except (WebSocketDisconnect, RuntimeError):
+        return
+
+
+# ---------- candles + indicators ----------
+@app.get("/api/stocks/{symbol}/candles")
+def candles(symbol: str, interval: str = Query("1d")):
+    if interval not in market.INTERVALS:
+        raise HTTPException(422, f"interval must be one of {', '.join(market.INTERVALS)}")
+    symbol = symbol.upper()
+    df = market.fetch_history(symbol, interval)
+    if df.empty:
+        raise HTTPException(404, f"No data for {symbol}")
+
+    # Lightweight Charts draws UTC; shift to IST wall-clock so the axis shows Indian time.
+    times = [int(ts.timestamp()) + 19800 for ts in df.index]
+    ind = indicators.compute_all(df)
+
+    pivots = None
+    hlc = market.previous_session_hlc(symbol)
+    if hlc:
+        h, l, c, day = hlc
+        pivots = {"based_on": day, "levels": indicators.pivot_levels(h, l, c)}
+
+    return {
+        "symbol": symbol,
+        "interval": interval,
+        "time": times,
+        "open": [round(float(v), 2) for v in df["open"]],
+        "high": [round(float(v), 2) for v in df["high"]],
+        "low": [round(float(v), 2) for v in df["low"]],
+        "close": [round(float(v), 2) for v in df["close"]],
+        "volume": [int(v) for v in df["volume"]],
+        "indicators": ind,
+        "pivots": pivots,
+    }
+
+
+# ---------- news, events, sector ----------
+@app.get("/api/stocks/{symbol}/news")
+def stock_news(symbol: str):
+    symbol = symbol.upper()
+    items = news_mod.fetch_news(symbol, market.get_profile(symbol)["name"])
+    return {"summary": news_mod.aggregate_sentiment(items), "items": items}
+
+
+@app.get("/api/stocks/{symbol}/events")
+def stock_events(symbol: str):
+    return events_mod.fetch_events(symbol.upper())
+
+
+@app.get("/api/stocks/{symbol}/sector")
+def stock_sector(symbol: str):
+    return sectors.stock_vs_sector(symbol.upper())
+
+
+@app.get("/api/sectors")
+def sector_overview():
+    return sectors.overview()
+
+
+# ---------- signals ----------
+@app.get("/api/stocks/{symbol}/signals")
+def stock_signals(symbol: str):
+    return analyze(symbol.upper())
+
+
+@app.get("/api/signals")
+def watchlist_signals():
+    """Compact ranked view of the whole watchlist: the 'where is the opportunity' table."""
+    syms = _watch_symbols()
+
+    def one(sym):
+        try:
+            a = analyze(sym)
+        except Exception as e:  # noqa: BLE001 - one bad symbol shouldn't break the table
+            return {"symbol": sym, "error": str(getattr(e, "detail", e))}
+        nxt = next((e for e in a["events"] if e["days_until"] >= 0), None)
+        return {"symbol": sym, "name": a["name"], "swing": a["swing"], "long_term": a["long_term"],
+                "sector": a["sector"]["sector"], "news": a["news"], "next_event": nxt}
+
+    with ThreadPoolExecutor(4) as pool:
+        rows = list(pool.map(one, syms))
+    rows.sort(key=lambda r: -abs(r["swing"]["score"]) if "swing" in r else 0)
+    return rows
+
+
+@app.get("/api/ideas")
+def trade_ideas():
+    """Swing ideas over a universe of liquid stocks, as Entry / Stop-loss / Target cards. Each card says if it is already in the watchlist."""
+    with Session(engine) as db:
+        mine = {w.symbol for w in db.query(WatchItem).all()}
+    return [{**c, "in_watchlist": c["symbol"] in mine} for c in ideas_mod.scan()]
+
+
+# ---------- alerts ----------
+@app.get("/api/alerts")
+def list_alerts(limit: int = 100):
+    with Session(engine) as db:
+        rows = db.query(Alert).order_by(Alert.id.desc()).limit(min(limit, 500)).all()
+        unread = db.query(Alert).filter(Alert.is_read == False).count()  # noqa: E712
+        return {"unread": unread, "items": [alerts_mod.to_dict(a) for a in rows]}
+
+
+@app.post("/api/alerts/read", status_code=204)
+def mark_all_read():
+    with Session(engine) as db:
+        db.query(Alert).filter(Alert.is_read == False).update({Alert.is_read: True})  # noqa: E712
+        db.commit()
+
+
+@app.post("/api/alerts/scan")
+async def scan_now():
+    created = await asyncio.get_running_loop().run_in_executor(None, alerts_mod.scan_all)
+    return {"created": len(created)}
+
+
+@app.post("/api/alerts/digest")
+async def digest_now():
+    title, body = await asyncio.get_running_loop().run_in_executor(None, alerts_mod.build_digest)
+    return alerts_mod.create_alert("digest", title, body)
+
+
+@app.post("/api/alerts/test/{channel}")
+def test_channel(channel: str):
+    if channel not in ("inapp", "email", "whatsapp"):
+        raise HTTPException(404, "Unknown channel")
+    s = alerts_mod.load_settings()
+    if channel == "email" and not s["email_to"]:
+        raise HTTPException(422, "Save an email address first")
+    if channel == "whatsapp" and not s["whatsapp_to"]:
+        raise HTTPException(422, "Save a WhatsApp number first")
+    a = alerts_mod.create_alert("test", "LS Stocks test alert", "If you can read this, alerts are working.",
+                                settings=s, force_channels=() if channel == "inapp" else (channel,))
+    result = a["delivery"].get(channel, "sent") if a else "sent"
+    if result.startswith("error"):
+        raise HTTPException(400, result[7:].strip())
+    return {"result": "sent"}
+
+
+@app.websocket("/ws/alerts")
+async def ws_alerts(ws: WebSocket):
+    await ws.accept()
+    q = alerts_mod.listen()
+    try:
+        while True:
+            await ws.send_json(await q.get())
+    except (WebSocketDisconnect, RuntimeError):
+        return
+    finally:
+        alerts_mod.unlisten(q)
+
+
+# ---------- settings ----------
+def _settings_payload(s: dict) -> dict:
+    return {"settings": s, "ready": {"email": bool(config.smtp_host and config.smtp_user and config.smtp_password),
+                                     "whatsapp": bool(config.whatsapp_token and config.whatsapp_phone_id),
+                                     "whatsapp_template": bool(config.whatsapp_template)}}
+
+
+@app.get("/api/settings")
+def get_settings():
+    return _settings_payload(alerts_mod.load_settings())
+
+
+@app.put("/api/settings")
+def put_settings(body: dict):
+    clean, errors = alerts_mod.validate_settings(body)
+    if errors:
+        raise HTTPException(422, {"errors": errors})
+    alerts_mod.save_settings(clean)
+    return _settings_payload(clean)
+
+
+# ---------- symbol autocomplete ----------
+@app.get("/api/search")
+def search_stocks(q: str = Query("", max_length=40)):
+    try:
+        return search_mod.search(q)
+    except Exception:  # noqa: BLE001 - the list could not be downloaded; the UI falls back to typing a symbol
+        return []
+
+
+# ---------- brokers (Upstox / Angel One / Fyers) ----------
+@app.get("/api/brokers")
+def brokers_status():
+    act = brokers.active()
+    return {"active": act.NAME if act else None, "brokers": brokers.statuses()}
+
+
+def _broker(name: str):
+    try:
+        return brokers.get(name)
+    except KeyError:
+        raise HTTPException(404, "Unknown broker")
+
+
+@app.get("/api/brokers/{name}/login")
+def broker_login(name: str):
+    b = _broker(name)
+    if not b.configured():
+        raise HTTPException(422, f"Add {b.status()['needs']} to backend/.env, then restart the API")
+    return RedirectResponse(b.login_url())
+
+
+@app.get("/api/brokers/{name}/callback")
+def broker_callback(name: str, request: Request):
+    b = _broker(name)
+    params = dict(request.query_params)
+    try:
+        if params.get("error"):
+            raise RuntimeError(params.get("error_description") or params["error"])
+        b.complete_login(params)
+    except Exception as e:  # noqa: BLE001
+        return RedirectResponse(f"{config.web_url}/?broker_error={quote(str(e)[:150])}&broker={name}")
+    brokers.prefer(name)  # a fresh login becomes the one in use
+    market._cache.clear()
+    return RedirectResponse(f"{config.web_url}/?broker_connected={name}")
+
+
+@app.post("/api/brokers/{name}/use", status_code=204)
+def broker_use(name: str):
+    b = _broker(name)
+    if not b.connected():
+        raise HTTPException(409, f"{b.LABEL} is not connected. Log in first.")
+    brokers.prefer(name)
+    market._cache.clear()
+
+
+@app.post("/api/brokers/{name}/disconnect", status_code=204)
+def broker_disconnect(name: str):
+    _broker(name).disconnect()
+    market._cache.clear()
+
+
+# ---------- backtest ----------
+@app.post("/api/backtest")
+async def run_backtest(body: dict):
+    errors: dict[str, str] = {}
+
+    def num(key, default, lo, hi, kind=float, msg=None):
+        raw = body.get(key, default)
+        try:
+            v = kind(raw)
+        except (TypeError, ValueError):
+            errors[key] = "Enter a number"
+            return default
+        if not lo <= v <= hi:
+            errors[key] = msg or f"Must be between {lo} and {hi}"
+        return v
+
+    p = backtest.Params(
+        years=num("years", 3, 1, 10, int),
+        threshold=num("threshold", backtest.Params.threshold, 0.05, 0.9),
+        min_rr=num("min_rr", backtest.Params.min_rr, 0.5, 5),
+        max_hold=num("max_hold", 15, 2, 60, int),
+        cost_pct=num("cost_pct", 0.15, 0, 1.5),
+    )
+    w = body.get("weights")
+    if w:
+        try:
+            w = {k: float(w[k]) for k in backtest.signals.SWING_WEIGHTS}
+            if any(v < 0 for v in w.values()) or sum(w.values()) <= 0:
+                raise ValueError
+            p.weights = w
+        except (KeyError, TypeError, ValueError):
+            errors["weights"] = "Every weight must be a number of 0 or more, and not all zero"
+    symbols = [market.normalize_symbol(x) for x in (body.get("symbols") or _watch_symbols())]
+    if not symbols:
+        errors["symbols"] = "Add stocks to your watchlist first"
+    elif len(symbols) > 25:
+        errors["symbols"] = "Test at most 25 stocks at a time"
+    if errors:
+        raise HTTPException(422, {"errors": errors})
+
+    def work():
+        frames = {s: market.fetch_range_daily(s, p.years) for s in symbols}
+        secs = {}
+        for s in symbols:
+            idx = sectors.sector_index_for(s)
+            sec = market.fetch_range_daily(idx, p.years)
+            secs[s] = sec["close"] if not sec.empty else None
+        return backtest.run(frames, secs, p)
+
+    return await asyncio.get_running_loop().run_in_executor(None, work)
+
+
+# ---------- options / OI ----------
+def _price_change(symbol: str):
+    q = market.fetch_quotes([symbol])[0]
+    return q.get("change_pct") if q.get("ok") else None
+
+
+@app.get("/api/options/{symbol}/expiries")
+def option_expiries(symbol: str):
+    try:
+        return options_mod.fetch_expiries(symbol.upper())
+    except options_mod.OptionsUnavailable as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/api/options/{symbol}/chain")
+def option_chain(symbol: str, expiry: str | None = None):
+    symbol = symbol.upper()
+    try:
+        expiry = expiry or options_mod.fetch_expiries(symbol)[0]
+        chain = options_mod.fetch_chain(symbol, expiry)
+    except options_mod.OptionsUnavailable as e:
+        raise HTTPException(409, str(e))
+    return {"symbol": symbol, "expiry": expiry, "rows": options_mod.table_rows(chain),
+            "analysis": options_mod.oi_signals(chain, _price_change(symbol))}
+
+
+@app.get("/api/options-signals")
+def watchlist_option_signals():
+    """OI signal for every watchlist stock that has options (nearest expiry). Empty when Upstox is not connected."""
+    if not upstox.connected():
+        return {"connected": False, "items": {}}
+
+    def one(sym):
+        try:
+            exp = options_mod.fetch_expiries(sym)[0]
+            a = options_mod.oi_signals(options_mod.fetch_chain(sym, exp), _price_change(sym))
+            return sym, {"expiry": exp, "label": a["signal"]["label"], "score": a["signal"]["score"], "pcr": a["pcr"],
+                         "support": a["support"], "resistance": a["resistance"], "max_pain": a["max_pain"],
+                         "buildup": a["buildup"]}
+        except options_mod.OptionsUnavailable:
+            return sym, None
+
+    with ThreadPoolExecutor(4) as pool:
+        return {"connected": True, "items": dict(pool.map(one, _watch_symbols()))}

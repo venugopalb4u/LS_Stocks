@@ -1,0 +1,2 @@
+html, body, #root { margin: 0; height: 100%; overflow: hidden; }
+body { background: var(--bg); color: var(--text); font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: 12.5px; -webkit-font-smoothing: antialiased; }
