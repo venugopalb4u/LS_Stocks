@@ -8,6 +8,7 @@ import Icon from './Icon'
 import OptionChainPopup from './OptionChainPopup'
 import OiAnalysis from './OiAnalysis'
 import IdeasPage from './IdeasPage'
+import PortfolioPage, { type BuyPrefill } from './PortfolioPage'
 import WatchTabs from './WatchTabs'
 import SplitDivider from './SplitDivider'
 import WatchResizer from './WatchResizer'
@@ -21,7 +22,7 @@ import { useQuotes } from './useQuotes'
 import { cls, fmt, short } from './util'
 import './App.css'
 
-type View = 'chart' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings'
+type View = 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings'
 type Tab = 'chart' | 'overview'
 
 
@@ -60,6 +61,7 @@ export default function App() {
   const [items, setItems] = useState<WatchItem[]>([])
   const [selected, setSelected] = useState('')
   const [lists, setLists] = useState<WatchList[]>([])
+  const [buyFor, setBuyFor] = useState<BuyPrefill | null>(null) // stock to prefill on the Portfolio page
   const [listId, setListIdState] = useState(() => Number(localStorage.getItem('ls-list')) || 0)
   const setListId = (id: number) => { localStorage.setItem('ls-list', String(id)); setListIdState(id) }
   const activeList = lists.find((l) => l.id === listId) ?? lists[0]
@@ -160,6 +162,7 @@ export default function App() {
     { id: 'watch', icon: 'watch', label: 'Watchlist', on: showWatch, go: () => setShowWatch(!showWatch) },
     { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart', go: () => { setView('chart'); setTab('chart') } },
     { id: 'options', icon: 'options', label: 'OI Analysis', on: view === 'chart' && tab === 'chart' && showOi, go: () => { const on = view === 'chart' && tab === 'chart' && showOi; setView('chart'); setTab('chart'); setShowOi(!on) } },
+    { id: 'portfolio', icon: 'portfolio', label: 'Portfolio', on: view === 'portfolio', go: () => { setBuyFor(null); setView('portfolio') } },
     { id: 'ideas', icon: 'ideas', label: 'Trade ideas', on: view === 'ideas', go: () => setView('ideas') },
     { id: 'opps', icon: 'target', label: 'Ranking', on: view === 'opps', go: () => setView('opps') },
     { id: 'sectors', icon: 'sectors', label: 'Sectors', on: view === 'sectors', go: () => setView('sectors') },
@@ -250,7 +253,8 @@ export default function App() {
         {showWatch && <WatchResizer />}
 
         <main className="center">
-          {view === 'ideas' ? <div className="scrollarea"><IdeasPage theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
+          {view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor?.symbol ?? ''} prefill={buyFor} onOpen={open} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
+            : view === 'ideas' ? <div className="scrollarea"><IdeasPage theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'opps' ? <div className="scrollarea"><Opportunities onOpen={open} /></div>
             : view === 'sectors' ? <div className="scrollarea"><Sectors /></div>
             : view === 'alerts' ? <div className="scrollarea"><AlertsPage items={alerts.items} unread={alerts.unread} markRead={alerts.markRead} reload={alerts.reload} onOpen={open} /></div>
@@ -265,6 +269,9 @@ export default function App() {
                   ))}
                   <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Option Chain</button>
                   <div className="grow" />
+                  {!selected.startsWith('^') && (
+                    <button className="splitbtn buybtn" title="Record shares you bought of this stock" onClick={() => { setBuyFor({ symbol: selected, price: q?.price }); setView('portfolio') }}>+ Buy</button>
+                  )}
                   {!headOpen && <Price q={q} />}
                   <button className="arrowbtn" title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'} onClick={toggleHead}>{headOpen ? '▴' : '▾'}</button>
                   {tab === 'chart' && (

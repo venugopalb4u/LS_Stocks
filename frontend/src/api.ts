@@ -11,6 +11,11 @@ export interface Quote {
   error?: string
 }
 
+export interface Holding {
+  id: number; symbol: string; qty: number; price: number; bought_on: string
+  price_now: number | null; trend: 'Up' | 'Down' | 'Sideways' | null
+}
+export type BuyForm = { symbol: string; qty: string; price: string; bought_on: string }
 export interface WatchList { id: number; name: string; symbols: string[] }
 export interface WatchItem {
   symbol: string
@@ -58,6 +63,13 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ symbol, list_id: listId || null }),
     }),
+  // the server sends the latest price as "price" beside the buy price, so it is renamed here
+  portfolio: (symbol?: string) =>
+    req<(Omit<Holding, 'price_now'> & { market_price: number | null })[]>(`/api/portfolio${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`)
+      .then((rows) => rows.map(({ market_price, ...r }) => ({ ...r, price_now: market_price }))),
+  addBuy: (b: BuyForm) => req<unknown>('/api/portfolio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }),
+  updateBuy: (id: number, b: BuyForm) => req<unknown>(`/api/portfolio/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }),
+  deleteBuy: (id: number) => req<void>(`/api/portfolio/${id}`, { method: 'DELETE' }),
   lists: () => req<WatchList[]>('/api/lists'),
   createList: (name: string) =>
     req<WatchList>('/api/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }),

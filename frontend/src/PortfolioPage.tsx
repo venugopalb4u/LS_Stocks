@@ -1,0 +1,152 @@
+import { useEffect, useState, type MutableRefObject } from 'react'
+import { api, FieldErrors, type Candles, type Holding, type StockHit } from './api'
+import ChartPopup from './ChartPopup'
+import type { Theme } from './theme'
+import { cls, fmt, short } from './util'
+
+const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10) // IST
+const blank = (symbol = '', price = '') => ({ symbol, qty: '', price, bought_on: today() })
+export interface BuyPrefill { symbol: string; price?: number }
+
+/** Record what you bought (nothing is ordered with the broker) and follow each stock's profit and trend. */
+export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cache }: {
+  prefill: BuyPrefill | null; onOpen: (s: string) => void
+  theme: Theme; marketOpen: boolean; cache: MutableRefObject<Map<string, Candles>>
+}) {
+  const [viewing, setViewing] = useState('') // symbol whose chart window is open
+  const [rows, setRows] = useState<Holding[] | null>(null)
+  const [form, setForm] = useState(() => blank(prefill?.symbol, prefill?.price ? String(prefill.price) : ''))
+  const [editId, setEditId] = useState<number | null>(null)
+  const [errs, setErrs] = useState<Record<string, string>>({})
+  const [formErr, setFormErr] = useState('')
+  const [hits, setHits] = useState<StockHit[]>([])
+  const [typing, setTyping] = useState(false)
+  const [confirm, setConfirm] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = () => api.portfolio().then((r) => { setRows(r); setFormErr('') }).catch((e) => setFormErr((e as Error).message))
+  useEffect(() => { load(); const t = window.setInterval(load, 60000); return () => window.clearInterval(t) }, [])
+
+  useEffect(() => {
+    const q = form.symbol.trim()
+    if (!typing || !q) { setHits([]); return }
+    const t = window.setTimeout(() => api.searchStocks(q).then(setHits).catch(() => setHits([])), 200)
+    return () => window.clearTimeout(t)
+  }, [form.symbol, typing])
+
+  const set = (k: keyof ReturnType<typeof blank>, v: string) => { setForm((f) => ({ ...f, [k]: v })); setErrs((e) => ({ ...e, [k]: '' })) }
+  const reset = () => { setForm(blank()); setEditId(null); setErrs({}); setFormErr(''); setTyping(false) }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true); setFormErr('')
+    try {
+      if (editId === null) await api.addBuy(form)
+      else await api.updateBuy(editId, form)
+      reset(); await load()
+    } catch (ex) {
+      if (ex instanceof FieldErrors) setErrs(ex.errors)
+      else setFormErr((ex as Error).message)
+    } finally { setBusy(false) }
+  }
+  async function remove(id: number) {
+    if (confirm !== id) { setConfirm(id); return }
+    try { await api.deleteBuy(id); setConfirm(null); if (editId === id) reset(); await load() } catch (e) { setFormErr((e as Error).message) }
+  }
+
+  // one block per stock: the total and average price, then each buy
+  const groups = Object.entries((rows ?? []).reduce<Record<string, Holding[]>>((m, r) => { (m[r.symbol] ??= []).push(r); return m }, {}))
+    .map(([symbol, lots]) => {
+      const qty = lots.reduce((a, l) => a + l.qty, 0), cost = lots.reduce((a, l) => a + l.qty * l.price, 0)
+      const price = lots[0].price_now
+      return { symbol, lots, qty, cost, avg: cost / qty, price, trend: lots[0].trend, value: price === null ? null : price * qty }
+    })
+  const priced = groups.filter((g) => g.value !== null)
+  const invested = priced.reduce((a, g) => a + g.cost, 0), value = priced.reduce((a, g) => a + (g.value ?? 0), 0)
+  const pl = (v: number, base: number) => `${v >= 0 ? '+' : ''}${fmt(v)} (${v >= 0 ? '+' : ''}${((v / base) * 100).toFixed(2)}%)`
+  const field = (k: 'qty' | 'price' | 'bought_on', label: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
+    <label className="field">
+      <span className="flabel">{label}</span>
+      <input {...props} className={errs[k] ? 'bad' : ''} value={form[k]} onChange={(e) => set(k, e.target.value)} />
+      {errs[k] && <span className="fielderr">{errs[k]}</span>}
+    </label>
+  )
+
+  const shown = groups.find((g) => g.symbol === viewing)
+
+  return (
+    <div className="page portfolio">
+      <h2>Portfolio</h2>
+      <div className="muted">Record the shares you bought. Your average buy price is drawn as a line on each stock's chart. This does not place any order with your broker.</div>
+
+      <form className="pfform" onSubmit={save} noValidate>
+        <label className="field pfsym">
+          <span className="flabel">Stock</span>
+          <input className={errs.symbol ? 'bad' : ''} value={short(form.symbol)} placeholder="e.g. KEI" disabled={editId !== null} autoComplete="off"
+            onChange={(e) => { setTyping(true); set('symbol', e.target.value) }} onBlur={() => window.setTimeout(() => setTyping(false), 200)} />
+          {typing && hits.length > 0 && (
+            <ul className="suggest pfsuggest">
+              {hits.filter((h) => h.kind !== 'index').slice(0, 6).map((h) => (
+                <li key={h.symbol} onMouseDown={() => { set('symbol', h.symbol); setTyping(false) }}><b>{h.symbol}</b><span className="muted sname">{h.name}</span></li>
+              ))}
+            </ul>
+          )}
+          {errs.symbol && <span className="fielderr">{errs.symbol}</span>}
+        </label>
+        {field('qty', 'Quantity (shares)', { inputMode: 'numeric' })}
+        {field('price', 'Buy price per share', { inputMode: 'decimal' })}
+        {field('bought_on', 'Buy date', { type: 'date', max: today() })}
+        <div className="pfbtns">
+          <button className="primary" disabled={busy}>{busy ? 'Saving…' : editId === null ? 'Add buy' : 'Save changes'}</button>
+          {(editId !== null || form.symbol) && <button type="button" onClick={reset}>Cancel</button>}
+        </div>
+      </form>
+      {formErr && <div className="fielderr">{formErr}</div>}
+
+      {!rows && !formErr && <div className="muted pad">Loading your portfolio…</div>}
+      {rows && groups.length === 0 && <div className="muted pad">No buys recorded yet. Add one above, or use “+ Buy” above any chart.</div>}
+      {groups.length > 0 && (
+        <>
+          <div className="stats">
+            <div><span className="muted">Invested</span><b>{fmt(invested)}</b></div>
+            <div><span className="muted">Current value</span><b>{fmt(value)}</b></div>
+            <div><span className="muted">Profit / loss</span><b className={cls(value - invested)}>{invested ? pl(value - invested, invested) : '–'}</b></div>
+          </div>
+          <table className="grid rank">
+            <thead><tr><th>Stock</th><th>Qty</th><th>Buy price</th><th>Now</th><th>Invested</th><th>Value</th><th>Profit / loss</th><th>Trend</th><th /></tr></thead>
+            {groups.map((g) => (
+              <tbody key={g.symbol}>
+                <tr className="pfstock" onClick={() => onOpen(g.symbol)} title="Open the chart with your buy price">
+                  <td><b>{short(g.symbol)}</b> <button className="pfchart" title="Clean chart with your buy price" onClick={(e) => { e.stopPropagation(); setViewing(g.symbol) }}>📈 Chart</button></td><td><b>{g.qty}</b></td>
+                  <td><b>{fmt(g.avg)}</b>{g.lots.length > 1 && <div className="muted nm">average</div>}</td>
+                  <td>{fmt(g.price ?? undefined)}</td><td>{fmt(g.cost)}</td><td>{fmt(g.value ?? undefined)}</td>
+                  <td className={g.value === null ? '' : cls(g.value - g.cost)}>{g.value === null ? '–' : pl(g.value - g.cost, g.cost)}</td>
+                  <td className={g.trend === 'Up' ? 'up' : g.trend === 'Down' ? 'down' : 'muted'} title="Price against its 20 and 50 day averages">{g.trend === 'Up' ? '▲ Up' : g.trend === 'Down' ? '▼ Down' : g.trend ?? '–'}</td>
+                  <td><button onClick={(e) => { e.stopPropagation(); setForm(blank(g.symbol, g.price ? String(g.price) : '')); setEditId(null); setErrs({}) }}>Buy more</button></td>
+                </tr>
+                {g.lots.map((l) => (
+                  <tr key={l.id} className="pflot">
+                    <td className="muted">bought {l.bought_on}</td><td>{l.qty}</td><td>{fmt(l.price)}</td><td /><td>{fmt(l.qty * l.price)}</td><td />
+                    <td className={g.price === null ? '' : cls(g.price - l.price)}>{g.price === null ? '' : pl((g.price - l.price) * l.qty, l.price * l.qty)}</td><td />
+                    <td>
+                      <button onClick={() => { setEditId(l.id); setForm({ symbol: l.symbol, qty: String(l.qty), price: String(l.price), bought_on: l.bought_on }); setErrs({}) }}>Edit</button>{' '}
+                      <button onClick={() => remove(l.id)}>{confirm === l.id ? 'Confirm delete' : 'Delete'}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </>
+      )}
+      {shown && (
+        <ChartPopup symbol={shown.symbol} startClean theme={theme} marketOpen={marketOpen} cache={cache} onClose={() => setViewing('')}
+          header={<>
+            <span className="muted">Bought {shown.qty} @ {fmt(shown.avg)}</span>
+            {shown.value !== null && <span className={cls(shown.value - shown.cost)}>{pl(shown.value - shown.cost, shown.cost)}</span>}
+          </>}
+          actions={<button className="idbtn open" onClick={() => onOpen(shown.symbol)}>Open full chart</button>} />
+      )}
+    </div>
+  )
+}

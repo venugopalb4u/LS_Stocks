@@ -36,29 +36,30 @@ interface Props {
   marketOpen: boolean
   cache: MutableRefObject<Map<string, Candles>>
   defaultInterval: string
+  startClean?: boolean // open with only the Clean chart filters; nothing changed here is remembered
   compact?: boolean // split view: indicator controls tuck behind a "Tools" button
   warm?: boolean // pre-load the other timeframes in the background
   onClose?: () => void
 }
 
 /** One chart with its own timeframe, indicator switches and candle loading. */
-export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose }: Props) {
+export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose, startClean }: Props) {
   const layoutKey = compact ? 'ls-layout-2' : 'ls-layout' // the split chart keeps its own layout
-  const [L] = useState(() => loadLayout(layoutKey))
+  const [L] = useState(() => (startClean ? null : loadLayout(layoutKey)))
   const [saved, setSaved] = useState(false)
   const [interval, setIntervalSel] = useState(L?.interval ?? defaultInterval)
   const [chartType, setChartType] = useState<'candles' | 'line'>(L?.chartType ?? 'candles')
-  const [pivotType, setPivotType] = useState<PivotType | 'off'>(L?.pivotType ?? 'fibonacci')
+  const [pivotType, setPivotType] = useState<PivotType | 'off'>(L?.pivotType ?? (startClean ? 'off' : 'fibonacci'))
   const [pivotRates, setPivotRates] = useState(L?.pivotRates ?? false)
-  const [showLevels, setShowLevels] = useState(L?.showLevels ?? true)
+  const [showLevels, setShowLevels] = useState(L?.showLevels ?? !startClean)
   const [menu, setMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const [picker, setPicker] = useState(false)
   // ▴/▾ collapses the whole control bar to just the timeframes, giving the chart more room
   const [barOpen, setBarOpen] = useState(() => localStorage.getItem('ls-bar-open') !== '0')
   const toggleBar = () => setBarOpen((o) => { localStorage.setItem('ls-bar-open', o ? '0' : '1'); return !o })
-  const [extras, setExtrasState] = useState<ExtraInd[]>(() => L?.extras ?? loadExtras())
-  const setExtras = (fn: (cur: ExtraInd[]) => ExtraInd[]) => setExtrasState((cur) => { const n = fn(cur); saveExtras(n); return n })
+  const [extras, setExtrasState] = useState<ExtraInd[]>(() => (startClean ? loadExtras().map((x) => ({ ...x, shown: false })) : L?.extras ?? loadExtras()))
+  const setExtras = (fn: (cur: ExtraInd[]) => ExtraInd[]) => setExtrasState((cur) => { const n = fn(cur); if (!startClean) saveExtras(n); return n })
   const onExtras = {
     toggle: (id: string) => setExtras((c) => c.map((x) => (x.id === id ? { ...x, shown: !x.shown } : x))),
     setParams: (id: string, p: Params) => setExtras((c) => c.map((x) => (x.id === id ? { ...x, params: p } : x))),
@@ -73,9 +74,9 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
     setExtras((c) => [...c, { id, shown: true, params: defaultParams(def) }])
     return null
   }
-  const [ind, setIndState] = useState<IndSettings>(() => (L?.ind ? { ...loadInd(), ...L.ind } : loadInd()))
-  const setInd = (p: Partial<IndSettings>) => setIndState((cur) => { const n = { ...cur, ...p }; saveInd(n); return n })
-  const [overlays, setOverlays] = useState<Overlays>(() => ({ sma20: true, sma50: true, sma200: false, bb: false, trend: true, zigzag: true, range: true, bigVolume: true, bigVolumeTimes: Number(localStorage.getItem('ls-vol-times')) || 2.5, zigzagMult: Number(localStorage.getItem('ls-zz-mult')) || 2.5, ...L?.overlays }))
+  const [ind, setIndState] = useState<IndSettings>(() => (startClean ? { ...loadInd(), showRsi: false, showMacd: false } : L?.ind ? { ...loadInd(), ...L.ind } : loadInd()))
+  const setInd = (p: Partial<IndSettings>) => setIndState((cur) => { const n = { ...cur, ...p }; if (!startClean) saveInd(n); return n })
+  const [overlays, setOverlays] = useState<Overlays>(() => ({ sma20: !startClean, sma50: !startClean, sma200: false, bb: false, trend: true, zigzag: true, range: true, bigVolume: true, bigVolumeTimes: Number(localStorage.getItem('ls-vol-times')) || 2.5, zigzagMult: Number(localStorage.getItem('ls-zz-mult')) || 2.5, ...L?.overlays }))
   const [data, setData] = useState<Candles | null>(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
@@ -123,6 +124,14 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
     setSaved(true); window.setTimeout(() => setSaved(false), 2000)
   }
 
+  // your recorded buys of this stock: drawn as a line (and arrows) on the chart
+  const [buys, setBuys] = useState<{ qty: number; price: number; bought_on: string }[]>([])
+  useEffect(() => {
+    let off = false
+    setBuys([])
+    if (symbol) api.portfolio(symbol).then((r) => { if (!off) setBuys(r) }).catch(() => {})
+    return () => { off = true }
+  }, [symbol])
   const [hover, setHover] = useState<number | null>(null)
   const last = data && data.time.length ? data.time.length - 1 : -1
   // the bar shown in the legend: the one under the crosshair, else the latest
@@ -225,7 +234,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         {loading && !data && <div className="loadmid">Loading {INTERVAL_LABEL[interval]} chart…</div>}
         {data && (
           <StockChart data={data} chartType={chartType} overlays={overlays} pivotType={pivotType}
-            pivotRates={pivotRates} showPanes ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={quote} levels={showLevels ? levels : null} theme={theme} />
+            pivotRates={pivotRates} showPanes buys={buys} ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={quote} levels={showLevels ? levels : null} theme={theme} />
         )}
       </div>
     </div>

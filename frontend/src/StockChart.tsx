@@ -40,6 +40,7 @@ export interface Overlays {
 }
 
 interface Props {
+  buys?: { qty: number; price: number; bought_on: string }[] // recorded purchases of this stock
   data: Candles
   chartType: 'candles' | 'line'
   overlays: Overlays
@@ -71,7 +72,7 @@ function loadPaneH(): { rsi?: number; macd?: number } {
   try { return JSON.parse(localStorage.getItem('ls-pane-h') || '{}') } catch { return {} }
 }
 
-export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme }: Props) {
+export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme }: Props) {
   const [pop, setPop] = useState<OpenPop | null>(null)
   const [paneTop, setPaneTop] = useState<{ rsi?: number; macd?: number }>({}) // y of each indicator pane, for its legend row
   const rsiIdx = showPanes && indSet.showRsi ? 1 : -1
@@ -376,6 +377,27 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       }
     }
 
+    // your buys: one line at the average price paid (with the gain or loss against the latest close) and an arrow on each buy date
+    if (buys && buys.length && n) {
+      const qty = buys.reduce((a, b) => a + b.qty, 0), avg = buys.reduce((a, b) => a + b.qty * b.price, 0) / qty
+      const gain = ((data.close[n - 1] - avg) / avg) * 100
+      main.createPriceLine({ price: avg, color: '#7b1fa2', lineWidth: 2, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title: `Bought ${qty} ${gain >= 0 ? '+' : ''}${gain.toFixed(1)}%` })
+      // keep the line on screen even when the price has moved far from it
+      main.applyOptions({
+        autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
+          const r = original()
+          return r?.priceRange ? { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, avg), maxValue: Math.max(r.priceRange.maxValue, avg) } } : r
+        },
+      } as never)
+      const day = (x: number) => new Date((x + 19800) * 1000).toISOString().slice(0, 10)
+      const marks = buys.map((b) => {
+        let i = t.findIndex((x) => day(x) === b.bought_on) // the day itself (its first bar intraday) ...
+        if (i < 0) for (let k = n - 1; k >= 0; k--) if (day(t[k]) <= b.bought_on) { i = k; break } // ... else the bar that covers it (weekly)
+        return { i, b }
+      }).filter((m) => m.i >= 0).sort((a, b) => a.i - b.i)
+      createSeriesMarkers(main, marks.map(({ i, b }) => ({ time: t[i], position: 'belowBar' as const, shape: 'arrowUp' as const, color: '#7b1fa2', text: `B ${b.qty} @ ${b.price}` })))
+    }
+
     if (levels) {
       const line2 = (price: number | undefined, color: string, title: string) =>
         price !== undefined && main.createPriceLine({ price, color, lineWidth: 2, lineStyle: LineStyle.Solid, axisLabelVisible: true, title })
@@ -508,7 +530,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       chartRef.current = null
       mainRef.current = null
     }
-  }, [data, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme])
+  }, [data, buys, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme])
 
   // live tick: move the last bar's close/high/low
   useEffect(() => {

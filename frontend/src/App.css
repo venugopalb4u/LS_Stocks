@@ -607,3 +607,17 @@ code { background: var(--panel2); padding: 1px 4px; border-radius: 4px; font-siz
 .voltag { position: absolute; transform: translate(-50%, -100%); font-size: 10px; font-weight: 700; line-height: 13px; padding: 0 3px; border-radius: 4px; background: var(--panel); border: 1px solid currentColor; white-space: nowrap; pointer-events: auto; cursor: help; }
 .voltag.rise { color: #1e8e6e; } .voltag.fall { color: #d83b38; }
 .voltag { font-size: 8.5px; line-height: 10px; padding: 0 2px; border-radius: 3px; }
+/* portfolio */
+.portfolio { padding-top: 6px; }
+.portfolio h2 { margin: 0 0 2px; }
+.pfform { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.pfform .field { width: 140px; margin: 0; }
+.pfform input { padding: 3px 7px; }
+.pfsym { position: relative; }
+.pfsuggest { position: absolute; z-index: 20; top: 100%; left: 0; width: 260px; margin: 2px 0 0; }
+.pfbtns { display: flex; gap: 6px; align-self: flex-end; }
+.grid.rank tr.pfstock td { border-top: 2px solid var(--line); }
+.grid.rank tr.pflot td { background: var(--panel2); cursor: default; }
+.grid.rank button { padding: 0 8px; font-size: 10px; }
+.tabs2 .buybtn { background: #0d6a46 !important; color: #fff !important; border-color: #0d6a46 !important; margin-right: 6px; }
+.pfchart { margin-left: 8px; background: var(--blue-soft); color: var(--blue); border-color: color-mix(in srgb, var(--blue) 35%, transparent); font-weight: 600; }

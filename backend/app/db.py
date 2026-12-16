@@ -2,7 +2,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 DB_PATH = Path(os.environ.get("STOCKS_DB") or Path(__file__).resolve().parent.parent / "stocks.db")
@@ -31,6 +31,16 @@ class WatchMember(Base):
     __tablename__ = "watchlist_members"
     list_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+
+
+class Holding(Base):
+    """One recorded purchase. Several rows for one stock are several buys."""
+    __tablename__ = "holdings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    symbol: Mapped[str] = mapped_column(String(32), index=True)
+    qty: Mapped[int] = mapped_column(Integer)
+    price: Mapped[float] = mapped_column(Float)
+    bought_on: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD
 
 
 class Alert(Base):
