@@ -1,6 +1,7 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
 import { api, FieldErrors, type Candles, type Holding, type StockHit } from './api'
 import ChartPopup from './ChartPopup'
+import PortfolioInsights from './PortfolioInsights'
 import type { Theme } from './theme'
 import { cls, fmt, short } from './util'
 
@@ -13,6 +14,8 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
   prefill: BuyPrefill | null; onOpen: (s: string) => void
   theme: Theme; marketOpen: boolean; cache: MutableRefObject<Map<string, Candles>>
 }) {
+  const [open, setOpen] = useState<string[]>([]) // stocks whose individual buys are shown (ⓘ)
+  const toggle = (s: string) => setOpen((o) => (o.includes(s) ? o.filter((x) => x !== s) : [...o, s]))
   const [viewing, setViewing] = useState('') // symbol whose chart window is open
   const [rows, setRows] = useState<Holding[] | null>(null)
   const [form, setForm] = useState(() => blank(prefill?.symbol, prefill?.price ? String(prefill.price) : ''))
@@ -59,10 +62,13 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
     .map(([symbol, lots]) => {
       const qty = lots.reduce((a, l) => a + l.qty, 0), cost = lots.reduce((a, l) => a + l.qty * l.price, 0)
       const price = lots[0].price_now
-      return { symbol, lots, qty, cost, avg: cost / qty, price, trend: lots[0].trend, value: price === null ? null : price * qty }
+      const prev = lots[0].prev_close
+      const day = price === null || prev === null ? null : (price - prev) * qty // today's change on everything you hold
+      return { symbol, lots, qty, cost, avg: cost / qty, price, prev, day, trend: lots[0].trend, value: price === null ? null : price * qty }
     })
   const priced = groups.filter((g) => g.value !== null)
   const invested = priced.reduce((a, g) => a + g.cost, 0), value = priced.reduce((a, g) => a + (g.value ?? 0), 0)
+  const today_ = priced.reduce((a, g) => a + (g.day ?? 0), 0), before = value - today_ // value at the previous close
   const pl = (v: number, base: number) => `${v >= 0 ? '+' : ''}${fmt(v)} (${v >= 0 ? '+' : ''}${((v / base) * 100).toFixed(2)}%)`
   const field = (k: 'qty' | 'price' | 'bought_on', label: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
     <label className="field">
@@ -111,22 +117,26 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
             <div><span className="muted">Invested</span><b>{fmt(invested)}</b></div>
             <div><span className="muted">Current value</span><b>{fmt(value)}</b></div>
             <div><span className="muted">Profit / loss</span><b className={cls(value - invested)}>{invested ? pl(value - invested, invested) : '–'}</b></div>
+            <div title="Change since the previous day's close"><span className="muted">{today_ >= 0 ? "Today's gain" : "Today's loss"}</span><b className={cls(today_)}>{before ? pl(today_, before) : '–'}</b></div>
           </div>
           <table className="grid rank">
-            <thead><tr><th>Stock</th><th>Qty</th><th>Buy price</th><th>Now</th><th>Invested</th><th>Value</th><th>Profit / loss</th><th>Trend</th><th /></tr></thead>
+            <thead><tr><th>Stock</th><th>Qty</th><th>Buy price</th><th>Now</th><th>Invested</th><th>Value</th><th>Today</th><th>Profit / loss</th><th>Trend</th><th /></tr></thead>
             {groups.map((g) => (
               <tbody key={g.symbol}>
                 <tr className="pfstock" onClick={() => onOpen(g.symbol)} title="Open the chart with your buy price">
-                  <td><b>{short(g.symbol)}</b> <button className="pfchart" title="Clean chart with your buy price" onClick={(e) => { e.stopPropagation(); setViewing(g.symbol) }}>📈 Chart</button></td><td><b>{g.qty}</b></td>
+                  <td><b>{short(g.symbol)}</b>{' '}
+                    <button className={`pfinfo ${open.includes(g.symbol) ? 'on' : ''}`} aria-expanded={open.includes(g.symbol)} title={`${open.includes(g.symbol) ? 'Hide' : 'Show'} buy details, edit and delete (${g.lots.length} ${g.lots.length === 1 ? 'buy' : 'buys'})`}
+                      onClick={(e) => { e.stopPropagation(); toggle(g.symbol); setConfirm(null) }}>ⓘ</button> <button className="pfchart" title="Clean chart with your buy price" onClick={(e) => { e.stopPropagation(); setViewing(g.symbol) }}>📈 Chart</button></td><td><b>{g.qty}</b></td>
                   <td><b>{fmt(g.avg)}</b>{g.lots.length > 1 && <div className="muted nm">average</div>}</td>
                   <td>{fmt(g.price ?? undefined)}</td><td>{fmt(g.cost)}</td><td>{fmt(g.value ?? undefined)}</td>
+                  <td className={g.day === null ? '' : cls(g.day)}>{g.day === null || g.prev === null ? '–' : pl(g.day, g.prev * g.qty)}</td>
                   <td className={g.value === null ? '' : cls(g.value - g.cost)}>{g.value === null ? '–' : pl(g.value - g.cost, g.cost)}</td>
                   <td className={g.trend === 'Up' ? 'up' : g.trend === 'Down' ? 'down' : 'muted'} title="Price against its 20 and 50 day averages">{g.trend === 'Up' ? '▲ Up' : g.trend === 'Down' ? '▼ Down' : g.trend ?? '–'}</td>
                   <td><button onClick={(e) => { e.stopPropagation(); setForm(blank(g.symbol, g.price ? String(g.price) : '')); setEditId(null); setErrs({}) }}>Buy more</button></td>
                 </tr>
-                {g.lots.map((l) => (
+                {open.includes(g.symbol) && g.lots.map((l) => (
                   <tr key={l.id} className="pflot">
-                    <td className="muted">bought {l.bought_on}</td><td>{l.qty}</td><td>{fmt(l.price)}</td><td /><td>{fmt(l.qty * l.price)}</td><td />
+                    <td className="muted">bought {l.bought_on}</td><td>{l.qty}</td><td>{fmt(l.price)}</td><td /><td>{fmt(l.qty * l.price)}</td><td /><td />
                     <td className={g.price === null ? '' : cls(g.price - l.price)}>{g.price === null ? '' : pl((g.price - l.price) * l.qty, l.price * l.qty)}</td><td />
                     <td>
                       <button onClick={() => { setEditId(l.id); setForm({ symbol: l.symbol, qty: String(l.qty), price: String(l.price), bought_on: l.bought_on }); setErrs({}) }}>Edit</button>{' '}
@@ -137,6 +147,7 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
               </tbody>
             ))}
           </table>
+          <PortfolioInsights onOpen={onOpen} slices={priced.map((g) => ({ symbol: g.symbol, value: g.value ?? 0, gain: (g.value ?? 0) - g.cost, gainPct: (((g.value ?? 0) - g.cost) / g.cost) * 100 }))} />
         </>
       )}
       {shown && (

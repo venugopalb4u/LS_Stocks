@@ -13,9 +13,16 @@ export interface Quote {
 
 export interface Holding {
   id: number; symbol: string; qty: number; price: number; bought_on: string
-  price_now: number | null; trend: 'Up' | 'Down' | 'Sideways' | null
+  price_now: number | null; prev_close: number | null; trend: 'Up' | 'Down' | 'Sideways' | null
 }
 export type BuyForm = { symbol: string; qty: string; price: string; bought_on: string }
+export interface PlanRow {
+  symbol: string; sector: string; qty: number; error?: string
+  price?: number; weight_pct?: number; long_term?: string; swing?: string; reasons?: string[]
+  action?: 'EXIT' | 'ACCUMULATE' | 'HOLD'; note?: string
+  sell_qty?: number | null; sell_at?: number | null; exit_below?: number | null
+  buy_qty?: number | null; buy_low?: number | null; buy_high?: number | null; stop?: number | null
+}
 export interface WatchList { id: number; name: string; symbols: string[] }
 export interface WatchItem {
   symbol: string
@@ -70,6 +77,7 @@ export const api = {
   addBuy: (b: BuyForm) => req<unknown>('/api/portfolio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }),
   updateBuy: (id: number, b: BuyForm) => req<unknown>(`/api/portfolio/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }),
   deleteBuy: (id: number) => req<void>(`/api/portfolio/${id}`, { method: 'DELETE' }),
+  portfolioPlan: () => req<PlanRow[]>('/api/portfolio/plan'),
   lists: () => req<WatchList[]>('/api/lists'),
   createList: (name: string) =>
     req<WatchList>('/api/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }),

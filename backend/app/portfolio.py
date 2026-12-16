@@ -7,6 +7,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from . import market
+from .analysis import analyze
+from .ideas import SECTOR_OF
 from .db import Holding, engine
 
 router = APIRouter(prefix="/api/portfolio")
@@ -60,9 +62,10 @@ def _market_view(symbol: str) -> dict:
         if len(c) >= 50:
             s20, s50 = float(c.tail(20).mean()), float(c.tail(50).mean())
             trend = "Up" if last > s20 > s50 else "Down" if last < s20 < s50 else "Sideways"
-        return {"market_price": round(last, 2), "trend": trend}
+        prev = round(float(c.iloc[-2]), 2) if len(c) > 1 else None  # previous session's close, for today's change
+        return {"market_price": round(last, 2), "prev_close": prev, "trend": trend}
     except Exception:  # noqa: BLE001 - a price lookup failure must not hide the holding
-        return {"market_price": None, "trend": None}
+        return {"market_price": None, "prev_close": None, "trend": None}
 
 
 def _row(h: Holding) -> dict:
@@ -118,3 +121,80 @@ def delete_holding(holding_id: int):
             raise HTTPException(404, "That purchase no longer exists")
         s.delete(h)
         s.commit()
+
+
+# ---------- suggestions ----------
+ADD_STEP = 0.25   # one top-up adds at most 25% of what the holding is worth now
+MAX_WEIGHT = 0.20  # ... and never takes a stock past 20% of the portfolio
+
+
+def suggest(qty: int, price: float, value_total: float, long_label: str, levels: dict, sma20: float, low20: float) -> dict:
+    """Plain, fixed rules on top of the long-term signal. Returns what to do, at what price and how many shares."""
+    value = qty * price
+    weight = value / value_total if value_total else 0.0
+    out = {"action": "HOLD", "sell_qty": None, "sell_at": None, "exit_below": None,
+           "buy_qty": None, "buy_low": None, "buy_high": None, "stop": None, "note": ""}
+    if long_label == "REDUCE / AVOID":
+        # trend is broken: lighten on a bounce to the 20-day average, the rest goes if the recent low gives way
+        out.update(action="EXIT", sell_qty=(qty + 1) // 2, sell_at=round(max(sma20, price), 2), exit_below=round(low20, 2))
+        out["note"] = ("Sell about half on a bounce to the 20-day average" if sma20 > price else "Sell about half now")
+        out["note"] += "; sell the rest if it closes below the 20-day low."
+    elif long_label == "ACCUMULATE":
+        low, high = levels.get("accumulate_zone") or [price, price]
+        room = max(0.0, MAX_WEIGHT * value_total - value)
+        add = int(min(ADD_STEP * value, room) // high) if high else 0
+        out.update(action="ACCUMULATE" if add else "HOLD", buy_qty=add or None, buy_low=round(low, 2), buy_high=round(high, 2),
+                   stop=levels.get("invalidation"))
+        out["note"] = ("Buy in parts inside the zone; drop the idea below the stop." if add
+                       else f"Signal is positive, but this is already {weight:.0%} of your portfolio: do not add.")
+    else:
+        out.update(exit_below=round(low20, 2))
+        out["note"] = "No clear edge either way. Hold, and review if it closes below the 20-day low."
+        if weight > MAX_WEIGHT:
+            out["note"] += f" It is {weight:.0%} of your portfolio, so do not add."
+    return out
+
+
+@router.get("/plan")
+def plan():
+    """A suggestion for every stock held."""
+    with Session(engine) as s:
+        rows = [_row(h) for h in s.query(Holding)]
+    held: dict[str, list[dict]] = {}
+    for r in rows:
+        held.setdefault(r["symbol"], []).append(r)
+
+    def read(sym):
+        try:
+            df = market.fetch_history(sym, "1d")
+            c = df["close"]
+            a = analyze(sym)
+            return sym, {"price": float(c.iloc[-1]), "sma20": float(c.tail(20).mean()), "low20": float(df["low"].tail(20).min()),
+                         "long": a["long_term"], "swing": a["swing"]}
+        except Exception as e:  # noqa: BLE001 - one bad symbol must not break the section
+            return sym, {"error": str(getattr(e, "detail", e))[:120]}
+
+    with ThreadPoolExecutor(4) as pool:
+        info = dict(pool.map(read, held))
+    total = sum(sum(x["qty"] for x in lots) * info[sym]["price"] for sym, lots in held.items() if "price" in info[sym])
+    out = []
+    for sym, lots in held.items():
+        i = info[sym]
+        sector = SECTOR_OF.get(sym)
+        if not sector:
+            try:
+                sector = market.get_profile(sym).get("sector") or "Other"
+            except Exception:  # noqa: BLE001
+                sector = "Other"
+        base = {"symbol": sym, "sector": sector, "qty": sum(x["qty"] for x in lots)}
+        if "error" in i:
+            out.append({**base, "error": i["error"]})
+            continue
+        lt = i["long"]
+        why = [f["text"] for f in sorted(lt["factors"], key=lambda f: -abs(f["score"])) if abs(f["score"]) >= 0.3][:2]
+        out.append({**base, "price": round(i["price"], 2), "weight_pct": round(base["qty"] * i["price"] / total * 100, 1) if total else 0,
+                    "long_term": lt.get("label") or lt["action"], "swing": i["swing"]["action"], "reasons": why,
+                    **suggest(base["qty"], i["price"], total, lt.get("label", ""), lt.get("levels") or {}, i["sma20"], i["low20"])})
+    order = {"EXIT": 0, "ACCUMULATE": 1, "HOLD": 2}
+    out.sort(key=lambda x: (order.get(x.get("action"), 3), -x.get("weight_pct", 0)))
+    return out
