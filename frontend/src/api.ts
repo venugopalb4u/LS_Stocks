@@ -41,7 +41,7 @@ export interface Candles {
   close: number[]
   volume: number[]
   indicators: Record<
-    | 'sma20' | 'sma50' | 'sma200' | 'ema20' | 'rsi' | 'macd' | 'macd_signal'
+    | 'sma20' | 'sma50' | 'sma100' | 'sma200' | 'ema20' | 'rsi' | 'macd' | 'macd_signal'
     | 'macd_hist' | 'bb_upper' | 'bb_mid' | 'bb_lower' | 'atr',
     (number | null)[]
   >

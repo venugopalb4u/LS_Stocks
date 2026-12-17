@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5191,
+    fs: { allow: ['..'] }, // the Help page reads the guide from ../docs
     proxy: {
       '/api': 'http://localhost:8201',
       '/ws': { target: 'ws://localhost:8201', ws: true },

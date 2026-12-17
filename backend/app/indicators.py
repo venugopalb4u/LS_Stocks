@@ -87,6 +87,7 @@ def compute_all(df: pd.DataFrame) -> dict:
     return {
         "sma20": _clean(sma(c, 20)),
         "sma50": _clean(sma(c, 50)),
+        "sma100": _clean(sma(c, 100)),
         "sma200": _clean(sma(c, 200)),
         "ema20": _clean(ema(c, 20)),
         "rsi": _clean(rsi(c)),

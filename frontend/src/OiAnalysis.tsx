@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type OptionChain } from './api'
+import { oiSummary } from './oiLevels'
 import { short } from './util'
 
 type Mode = 'oi' | 'chg' | 'pcr' | 'pain'
@@ -17,7 +18,7 @@ function ticks(lo: number, hi: number, want = 4): number[] {
 }
 
 /** OI analysis under the chart: Call / Put open interest per strike with the spot price marked; OI, change in OI, PCR and max pain views. */
-export default function OiAnalysis({ symbol, onClose, onSettings }: { symbol: string; onClose: () => void; onSettings: () => void }) {
+export default function OiAnalysis({ symbol, onClose, onSettings, onHelp }: { symbol: string; onClose: () => void; onSettings: () => void; onHelp?: () => void }) {
   const [expiries, setExpiries] = useState<string[]>([])
   const [expiry, setExpiry] = useState('')
   const [mode, setMode] = useState<Mode>('oi')
@@ -89,7 +90,7 @@ export default function OiAnalysis({ symbol, onClose, onSettings }: { symbol: st
   const zones = n > 2 && atmI >= 0 ? [
     { label: 'Calls ITM · Puts OTM', short: 'ITM', x0: pl, x1: cx(atmI) - bw / 2, fill: 'rgba(47,111,207,.16)', tip: 'Strikes below the spot: call options are In The Money (already have value), put options are Out of The Money.' },
     { label: 'ATM', short: 'ATM', x0: cx(atmI) - bw / 2, x1: cx(atmI) + bw / 2, fill: 'rgba(255,152,0,.32)', tip: 'At The Money: the strike closest to the current price.' },
-    { label: 'Calls OTM · Puts ITM', short: 'OTM', x0: cx(atmI) + bw / 2, x1: w - pr, fill: 'rgba(208,48,42,.14)', tip: 'Strikes above the spot: call options are Out of The Money (no value yet), put options are In The Money.' },
+    { label: 'Calls OTM · Puts ITM', short: 'OTM', x0: cx(atmI) + bw / 2, x1: w - pr, fill: 'rgba(130,130,150,.18)', tip: 'Strikes above the spot: call options are Out of The Money (no value yet), put options are In The Money.' },
   ] : []
   // what the strike is for a call and for a put: calls are ITM below the spot, puts above it
   const money = (i: number, k: number) => {
@@ -100,7 +101,7 @@ export default function OiAnalysis({ symbol, onClose, onSettings }: { symbol: st
     return mode === 'oi' || mode === 'chg' ? (k === 0 ? 'Call ' + callSide : 'Put ' + putSide) : `Calls ${below ? 'ITM' : 'OTM'}, puts ${below ? 'OTM' : 'ITM'}`
   }
   const fmtTick = (v: number) => (mode === 'pcr' ? v.toFixed(1) : compact(v))
-  const colors = mode === 'pcr' ? ['#7b5cd6'] : mode === 'pain' ? ['#ff9800'] : ['#2f6fcf', '#d0302a']
+  const colors = mode === 'pcr' ? ['#7b5cd6'] : mode === 'pain' ? ['#ff9800'] : ['#d0302a', '#2e9e5b']
   const painMin = mode === 'pain' && n ? series.reduce((bi, s, i) => (s[0] < series[bi][0] ? i : bi), 0) : -1
   const MODES: [Mode, string][] = [['oi', 'OI'], ['chg', 'Chg. OI'], ['pcr', 'PCR'], ['pain', 'Max pain']]
 
@@ -114,6 +115,7 @@ export default function OiAnalysis({ symbol, onClose, onSettings }: { symbol: st
         <div className="oimodes">{MODES.map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>)}</div>
         {d && <span className="muted oikpi">PCR {d.analysis.pcr ?? '–'} · Max pain {d.analysis.max_pain} · Support {d.analysis.support} · Resistance {d.analysis.resistance}</span>}
         <div className="grow" />
+        {onHelp && <button className="iconbtn sm" title="Open the guide: how to read OI analysis" onClick={onHelp}>?</button>}
         <button className="iconbtn sm" title="Close OI analysis" onClick={onClose}>×</button>
       </div>
       {err ? (
@@ -145,6 +147,16 @@ export default function OiAnalysis({ symbol, onClose, onSettings }: { symbol: st
           )}
         </div>
       )}
+      {d && (() => {
+        const s = oiSummary(d)
+        return s && (
+          <div className="oilevels">
+            <span className="down" title="Strike above the price with the most Call OI. Option sellers defend it, so price often stalls there.">Resistance <b>{s.resistance}</b> <small>(avg {s.resistanceAvg.toFixed(1)})</small></span>
+            <span className="up" title="Strike below the price with the most Put OI. Option sellers defend it, so price often bounces there.">Support <b>{s.support}</b> <small>(avg {s.supportAvg.toFixed(1)})</small></span>
+            <span className="muted">Buy near support with a stop just below it; book profit or sell near resistance. A close beyond a level means option sellers are giving way. Show them on the chart from Indicators ▾ → OI support / resistance. A guide, not advice.</span>
+          </div>
+        )
+      })()}
       <div className="muted oiexplain">
         <b>ITM</b> (in the money): the option already has value if exercised now, calls at strikes below the price and puts above it. <b>ATM</b> (at the money): the strike nearest the price.
         <b> OTM</b> (out of the money): no value yet, calls above the price and puts below it. Most OI piles up at OTM strikes, which become the support and resistance levels.

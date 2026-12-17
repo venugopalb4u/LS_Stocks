@@ -1,6 +1,8 @@
+import type { OiLevel } from './oiLevels'
 import { rangeStart, type Range } from './ranges'
 import {
   CandlestickSeries,
+  type IPriceLine,
   ColorType,
   CrosshairMode,
   HistogramSeries,
@@ -30,17 +32,20 @@ interface Drawing { id: string; kind?: 'box' | 'hline' | 'tline'; t0: number; t1
 export interface Overlays {
   sma20: boolean
   sma50: boolean
+  sma100?: boolean
   sma200: boolean
   bb: boolean
   trend: boolean
   zigzag: boolean
   bigVolume?: boolean // thick bars on days that traded far more than usual
   bigVolumeTimes?: number // how many times the 20-bar average counts as big (default 2.5)
+  oiLevels?: boolean // option-writer support and resistance lines from the OI analysis
   range?: boolean // dynamic range: horizontal lines through the recent swing highs and lows
   zigzagMult?: number // sensitivity: reversal size in average bar ranges (smaller = more swings)
 }
 
 interface Props {
+  oi?: OiLevel[] // OI support / resistance lines to draw
   range?: (Range & { id: number }) | null // period picked under the chart
   buys?: { qty: number; price: number; bought_on: string }[] // recorded purchases of this stock
   data: Candles
@@ -74,7 +79,18 @@ function loadPaneH(): { rsi?: number; macd?: number } {
   try { return JSON.parse(localStorage.getItem('ls-pane-h') || '{}') } catch { return {} }
 }
 
-export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme, range }: Props) {
+/** Label on the buy line: shares held and the profit or loss in rupees and percent at the given price. */
+function buyTitle(qty: number, avg: number, price: number) {
+  const pl = (price - avg) * qty, pct = ((price - avg) / avg) * 100, sign = pl >= 0 ? '+' : '-'
+  return `Bought ${qty} · ${sign}₹${Math.abs(pl).toLocaleString('en-IN', { maximumFractionDigits: 0 })} (${sign}${Math.abs(pct).toFixed(1)}%)`
+}
+
+/** An indicator panel opens at least this tall (px), so it can be read without dragging it bigger. */
+const MIN_PANE = 120
+
+const LIVE_STEP: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '2h': 7200, '4h': 14400 }
+
+export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme, range, oi }: Props) {
   const [pop, setPop] = useState<OpenPop | null>(null)
   const [paneTop, setPaneTop] = useState<{ rsi?: number; macd?: number }>({}) // y of each indicator pane, for its legend row
   const rsiIdx = showPanes && indSet.showRsi ? 1 : -1
@@ -117,6 +133,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
   // the zoom/scroll you chose, kept as bars-from-the-latest-bar so it survives the periodic data refresh (same stock + timeframe)
   const viewRef = useRef<{ key: string; fromOff: number; toOff: number } | null>(null)
   const rangeApplied = useRef(0)
+  const buyLine = useRef<{ line: IPriceLine; qty: number; avg: number } | null>(null) // your buy line, whose label follows the live price
   const resetRef = useRef<() => void>(() => {})
   // drag-a-box zoom: the selection tool is on until one box is drawn (or Esc / the button again)
   const [tool, setTool] = useState<null | 'zoom' | 'draw' | 'hline' | 'tline'>(null) // zoom: box zooms in; draw/hline/tline: placed drawings
@@ -202,6 +219,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     }
     if (overlays.sma20) addLine(ind.sma20, pal.sma20)
     if (overlays.sma50) addLine(ind.sma50, pal.sma50)
+    if (overlays.sma100) addLine(ind.sma100, pal.sma100)
     if (overlays.sma200) addLine(ind.sma200, pal.sma200, 2)
     if (overlays.bb) {
       addLine(ind.bb_upper, '#9aa5b1', 1, LineStyle.Dashed)
@@ -227,7 +245,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
 
     // open on the recent past (daily and hourly: last 2 months); older bars are one drag away
     const DAY = 86400
-    const windowSecs: Record<string, number> = { '1m': DAY, '5m': 3 * DAY, '15m': 10 * DAY, '1h': 60 * DAY, '1d': 60 * DAY, '1wk': 365 * DAY }
+    const windowSecs: Record<string, number> = { '1m': DAY, '5m': 3 * DAY, '15m': 10 * DAY, '1h': 60 * DAY, '2h': 60 * DAY, '4h': 60 * DAY, '1d': 60 * DAY, '1wk': 365 * DAY }
     const span = windowSecs[data.interval] ?? 60 * DAY
     const from = n ? t.findIndex((x) => x >= t[n - 1] - span) : 0
 
@@ -381,10 +399,12 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     }
 
     // your buys: one line at the average price paid (with the gain or loss against the latest close) and an arrow on each buy date
+    for (const l of oi ?? []) main.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: l.name })
+    buyLine.current = null
     if (buys && buys.length && n) {
       const qty = buys.reduce((a, b) => a + b.qty, 0), avg = buys.reduce((a, b) => a + b.qty * b.price, 0) / qty
-      const gain = ((data.close[n - 1] - avg) / avg) * 100
-      main.createPriceLine({ price: avg, color: '#7b1fa2', lineWidth: 2, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title: `Bought ${qty} ${gain >= 0 ? '+' : ''}${gain.toFixed(1)}%` })
+      const title = buyTitle(qty, avg, data.close[n - 1])
+      buyLine.current = { line: main.createPriceLine({ price: avg, color: '#7b1fa2', lineWidth: 2, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title }), qty, avg }
       // keep the line on screen even when the price has moved far from it
       main.applyOptions({
         autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
@@ -420,7 +440,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       rsi.createPriceLine({ price: indSet.rsiHigh, color: '#ef535088', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' })
       rsi.createPriceLine({ price: indSet.rsiLow, color: '#26a69a88', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' })
       chart.panes()[rsiPane].setStretchFactor(1.4)
-      if (savedH.rsi) chart.panes()[rsiPane].setHeight(savedH.rsi)
+      chart.panes()[rsiPane].setHeight(Math.max(savedH.rsi ?? 0, MIN_PANE))
     }
     if (macdPane > 0) {
       const hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, macdPane)
@@ -430,7 +450,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       const sg = chart.addSeries(LineSeries, { color: '#f57c00', lineWidth: 1, priceLineVisible: false, title: 'Signal' }, macdPane)
       sg.setData(t.map((time, i) => ({ time, value: calc.macd.signal[i] })))
       chart.panes()[macdPane].setStretchFactor(1.6)
-      if (savedH.macd) chart.panes()[macdPane].setHeight(savedH.macd)
+      chart.panes()[macdPane].setHeight(Math.max(savedH.macd ?? 0, MIN_PANE))
     }
     // extra indicators from the Indicators button: overlays on the price pane, oscillators in their own panes
     let paneNo = nextPane
@@ -451,7 +471,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
           }) as never)
           if (isPane && li === 0) for (const lv of out.levels ?? []) sr.createPriceLine({ price: lv.price, color: lv.color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' })
         })
-        if (isPane) chart.panes()[pi].setStretchFactor(1.2)
+        if (isPane) { chart.panes()[pi].setStretchFactor(1.2); chart.panes()[pi].setHeight(MIN_PANE) }
       }
     }
     if (paneNo > 1) chart.panes()[0].setStretchFactor(5)
@@ -540,14 +560,22 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       chartRef.current = null
       mainRef.current = null
     }
-  }, [data, buys, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme, range])
+  }, [data, buys, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme, range, oi])
 
   // live tick: move the last bar's close/high/low
   useEffect(() => {
-    const bar = lastBar.current
+    let bar = lastBar.current
     const s = mainRef.current
     if (!live?.ok || live.price === undefined || !bar || !s) return
+    // a new candle starts on the clock, even before the next data refresh brings it (times are IST wall-clock seconds)
+    const step = LIVE_STEP[data.interval]
+    const now = Date.now() / 1000 + 19800, day = Math.floor(now / 86400) * 86400
+    if (step && now >= bar.time + step && now - day >= 33300 && now - day < 55800 && Math.floor(bar.time / 86400) * 86400 === day) {
+      const time = day + 33300 + Math.floor((now - day - 33300) / step) * step
+      bar = lastBar.current = { time, open: live.price, high: live.price, low: live.price, close: live.price }
+    }
     bar.close = live.price
+    if (buyLine.current) buyLine.current.line.applyOptions({ title: buyTitle(buyLine.current.qty, buyLine.current.avg, live.price) })
     bar.high = Math.max(bar.high, live.price)
     bar.low = Math.min(bar.low, live.price)
     if (chartType === 'candles') (s as ISeriesApi<'Candlestick'>).update({ ...bar, time: bar.time as UTCTimestamp })

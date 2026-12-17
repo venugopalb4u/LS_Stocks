@@ -5,6 +5,7 @@ import AlertsPage from './AlertsPage'
 import Badge from './Badge'
 import BacktestPage from './BacktestPage'
 import BrokerMenu from './BrokerMenu'
+import HelpPage from './HelpPage'
 import Icon from './Icon'
 import OptionChainPopup from './OptionChainPopup'
 import OiAnalysis from './OiAnalysis'
@@ -23,7 +24,7 @@ import { useQuotes } from './useQuotes'
 import { cls, fmt, short } from './util'
 import './App.css'
 
-type View = 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings'
+type View = 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help'
 type Tab = 'chart' | 'overview'
 
 
@@ -70,6 +71,8 @@ export default function App() {
   const [addErr, setAddErr] = useState('')
   const [adding, setAdding] = useState(false)
   const [view, setView] = useState<View>('chart')
+  const [helpTopic, setHelpTopic] = useState('') // section of the guide to open
+  const openHelp = (topic = '') => { setHelpTopic(topic); setView('help') }
   const [tab, setTab] = useState<Tab>('chart')
   const [showWatch, setShowWatch] = useState(true)
   const [sigs, setSigs] = useState<Record<string, OppRow>>({})
@@ -83,6 +86,14 @@ export default function App() {
   const setShowOi = (v: boolean) => { localStorage.setItem('ls-oi-on', v ? '1' : '0'); setShowOiState(v) }
   const [chainPop, setChainPopState] = useState(() => localStorage.getItem('ls-chain-on') !== '0')
   const setChainPop = (v: boolean) => { localStorage.setItem('ls-chain-on', v ? '1' : '0'); setChainPopState(v) }
+  // Quick view: only the chart with its RSI / MACD panels; watchlist, side menu, drawing tools and extras are hidden (Esc leaves it)
+  const [focus, setFocus] = useState(false)
+  useEffect(() => {
+    if (!focus) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setFocus(false) }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [focus])
   const [split, setSplit] = useState(false) // two charts side by side, each with its own timeframe
   const [err, setErr] = useState('')
 
@@ -170,6 +181,7 @@ export default function App() {
     { id: 'alerts', icon: 'bell', label: 'Alerts', on: view === 'alerts', go: () => setView('alerts'), badge: alerts.unread },
     { id: 'backtest', icon: 'flask', label: 'Backtest', on: view === 'backtest', go: () => setView('backtest') },
     { id: 'settings', icon: 'gear', label: 'Settings', on: view === 'settings', go: () => setView('settings') },
+    { id: 'help', icon: 'help', label: 'Help', on: view === 'help', go: () => openHelp() },
   ]
 
   return (
@@ -193,8 +205,8 @@ export default function App() {
         <div className="avatar">LS</div>
       </header>
 
-      <div className="body">
-        {showWatch && (
+      <div className={`body ${focus && view === 'chart' ? 'focus' : ''}`}>
+        {showWatch && !(focus && view === 'chart') && (
           <aside className="watchpanel">
             <div className="panelhead">
               <b>Watchlists</b>
@@ -260,6 +272,7 @@ export default function App() {
             : view === 'sectors' ? <div className="scrollarea"><Sectors /></div>
             : view === 'alerts' ? <div className="scrollarea"><AlertsPage items={alerts.items} unread={alerts.unread} markRead={alerts.markRead} reload={alerts.reload} onOpen={open} /></div>
             : view === 'backtest' ? <div className="scrollarea"><BacktestPage theme={theme} /></div>
+            : view === 'help' ? <HelpPage topic={helpTopic} />
             : view === 'settings' ? <div className="scrollarea"><SettingsPage brokerMsg={brokerMsg} /></div>
             : !selected ? <div className="empty">Add a stock to your watchlist to begin.</div>
             : (
@@ -270,17 +283,22 @@ export default function App() {
                   ))}
                   <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Option Chain</button>
                   <div className="grow" />
-                  {!selected.startsWith('^') && (
+                  {tab === 'chart' && (
+                    <button className={`splitbtn ${focus ? 'on' : ''}`} onClick={() => setFocus(!focus)} title={focus ? 'Show the watchlist, side menu and tools again (Esc)' : 'Quick view: hide the watchlist, side menu and drawing tools and keep only the chart with RSI and MACD'}>
+                      {focus ? 'Exit quick view' : 'Quick view'}
+                    </button>
+                  )}
+                  {!focus && !selected.startsWith('^') && (
                     <button className="splitbtn buybtn" title="Record shares you bought of this stock" onClick={() => { setBuyFor({ symbol: selected, price: q?.price }); setView('portfolio') }}>+ Buy</button>
                   )}
-                  {!headOpen && <Price q={q} />}
+                  {(!headOpen || focus) && <Price q={q} />}
                   <button className="arrowbtn" title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'} onClick={toggleHead}>{headOpen ? '▴' : '▾'}</button>
-                  {tab === 'chart' && (
+                  {tab === 'chart' && !focus && (
                     <button className={`splitbtn ${chainPop ? 'on' : ''}`} onClick={() => setChainPop(!chainPop)} title="Show or hide the floating option chain over the chart">
                       Option chain: {chainPop ? 'On' : 'Off'}
                     </button>
                   )}
-                  {tab === 'chart' && (
+                  {tab === 'chart' && !focus && (
                     <button className={`splitbtn ${split ? 'on' : ''}`} onClick={() => setSplit(!split)} title="Two charts side by side, each with its own timeframe">
                       {split ? 'Single chart' : 'Split chart'}
                     </button>
@@ -288,7 +306,7 @@ export default function App() {
                   <div className="sym"><StockLogo symbol={selected} /><h1>{short(selected)}</h1><span className="exch">NSE</span><span className="muted nmx">{name}</span></div>
                 </div>
 
-                {headOpen && <div className="stockhead">
+                {headOpen && !focus && <div className="stockhead">
                   <Price q={q} big />
                   <div className="chips">
                     {sw && (
@@ -306,8 +324,8 @@ export default function App() {
                 {tab === 'chart' && (
                   <div className={`fillcol panes ${split ? 'split' : ''}`}>
                     <ChartPane symbol={selected} quote={q} levels={sw?.levels} theme={theme} marketOpen={marketOpen}
-                      cache={candleCache} defaultInterval="1d" compact={split} warm={!split} />
-                    {chainPop && <OptionChainPopup symbol={selected} price={q?.price} onClose={() => setChainPop(false)} onSettings={() => setView('settings')} />}
+                      cache={candleCache} defaultInterval="1d" compact={split} warm={!split} onHelp={openHelp} />
+                    {chainPop && !focus && <OptionChainPopup symbol={selected} price={q?.price} onClose={() => setChainPop(false)} onSettings={() => setView('settings')} />}
                     {split && <SplitDivider />}
                     {split && (
                       <ChartPane symbol={selected} quote={q} levels={sw?.levels} theme={theme} marketOpen={marketOpen}
@@ -315,20 +333,20 @@ export default function App() {
                     )}
                   </div>
                 )}
-                {tab === 'chart' && showOi && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} />}
+                {tab === 'chart' && showOi && !focus && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} onHelp={() => openHelp('12-option-chain-and-oi-analysis')} />}
                 {tab === 'overview' && <div className="scrollarea"><SignalPanel symbol={selected} a={analysis} err={anErr} /></div>}
               </>
             )}
         </main>
 
-        <nav className="rail">
+        {!(focus && view === 'chart') && <nav className="rail">
           {rail.map((r) => (
             <button key={r.id} className={r.on ? 'on' : ''} onClick={r.go} title={r.label}>
               <span className="ico"><Icon name={r.icon} />{!!r.badge && <span className="redot" />}</span>
               <span className="rl">{r.label}</span>
             </button>
           ))}
-        </nav>
+        </nav>}
       </div>
 
       {alerts.toast && (

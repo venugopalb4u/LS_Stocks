@@ -16,6 +16,8 @@ INTERVALS = {
     "5m": ("5m", "1mo"),
     "15m": ("15m", "1mo"),
     "1h": ("60m", "3mo"),
+    "2h": ("60m", "3mo"),  # built from the hourly candles
+    "4h": ("60m", "3mo"),
     "1d": ("1d", "2y"),
     "1wk": ("1wk", "10y"),
 }
@@ -75,14 +77,34 @@ def _to_frame(raw: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+_GROUP = {"2h": 2, "4h": 4}
+
+
+def _regroup(df: pd.DataFrame, hours: int) -> pd.DataFrame:
+    """Join hourly candles into 2 or 4 hour ones, counted from the 9:15 open of each day (so 4H is 9:15-13:15 and 13:15-close)."""
+    if df.empty:
+        return df
+    d = df.assign(start=df.index, day=df.index.normalize())
+    d["slot"] = d.groupby("day").cumcount() // hours
+    out = d.groupby(["day", "slot"]).agg(start=("start", "first"), open=("open", "first"), high=("high", "max"),
+                                         low=("low", "min"), close=("close", "last"), volume=("volume", "sum"))
+    out.index = pd.DatetimeIndex(out.pop("start"))
+    return out.sort_index()
+
+
 def fetch_history(symbol: str, interval: str) -> pd.DataFrame:
+    if interval in _GROUP:
+        return _regroup(fetch_history(symbol, "1h"), _GROUP[interval])
     yf_interval, period = INTERVALS[interval]
 
     def go():
         df = _to_frame(yf.Ticker(symbol).history(period=period, interval=yf_interval, auto_adjust=False))
         return _with_live_today(symbol, interval, df)
 
-    return _cached(("hist", symbol, interval), 45 if interval.endswith("m") or interval == "1h" else 300, go)
+    intraday = interval.endswith("m") or interval == "1h"
+    from . import brokers
+    ttl = (4 if brokers.active() else 45) if intraday else 300  # with a live broker feed, fetch again almost every time
+    return _cached(("hist", symbol, interval), ttl, go)
 
 
 def _with_live_today(symbol: str, interval: str, df: pd.DataFrame) -> pd.DataFrame:

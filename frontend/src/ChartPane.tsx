@@ -3,14 +3,15 @@ import { api, type Candles, type PivotType, type Quote } from './api'
 import IndicatorPicker from './IndicatorPicker'
 import { loadInd, saveInd, type IndSettings } from './indicatorCalc'
 import { byId, defaultParams, loadExtras, MAX_PANES, saveExtras, type ExtraInd, type Params } from './indicatorLib'
+import { oiLevels, oiSummary, type OiLevel } from './oiLevels'
 import { RANGES, type Range } from './ranges'
 import StockChart, { type Overlays } from './StockChart'
 import type { Theme } from './theme'
 import { fmt, short } from './util'
 import { avgRatio, fmtVol } from './volume'
 
-export const INTERVALS = ['1m', '5m', '15m', '1h', '1d', '1wk']
-export const INTERVAL_LABEL: Record<string, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1H', '1d': '1D', '1wk': '1W' }
+export const INTERVALS = ['1m', '5m', '15m', '1h', '2h', '4h', '1d', '1wk']
+export const INTERVAL_LABEL: Record<string, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1H', '2h': '2H', '4h': '4H', '1d': '1D', '1wk': '1W' }
 
 const PIVOTS: { id: PivotType | 'off'; label: string }[] = [
   { id: 'off', label: 'Pivots: off' },
@@ -41,14 +42,17 @@ interface Props {
   compact?: boolean // split view: indicator controls tuck behind a "Tools" button
   warm?: boolean // pre-load the other timeframes in the background
   onClose?: () => void
+  onHelp?: (topic: string) => void // open the guide at a topic
 }
 
 /** One chart with its own timeframe, indicator switches and candle loading. */
-export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose, startClean }: Props) {
+export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose, startClean, onHelp }: Props) {
   const layoutKey = compact ? 'ls-layout-2' : 'ls-layout' // the split chart keeps its own layout
   const [L] = useState(() => (startClean ? null : loadLayout(layoutKey)))
   const [saved, setSaved] = useState(false)
-  const [interval, setIntervalSel] = useState(L?.interval ?? defaultInterval)
+  // a main chart opens on daily candles over the last 6 months (the 1D and 6M buttons lit), whatever was saved; the second split chart (15m) keeps its own timeframe
+  const opensOn6M = defaultInterval === '1d'
+  const [interval, setIntervalSel] = useState(opensOn6M ? '1d' : L?.interval ?? defaultInterval)
   const [chartType, setChartType] = useState<'candles' | 'line'>(L?.chartType ?? 'candles')
   const [pivotType, setPivotType] = useState<PivotType | 'off'>(L?.pivotType ?? (startClean ? 'off' : 'fibonacci'))
   const [pivotRates, setPivotRates] = useState(L?.pivotRates ?? false)
@@ -81,9 +85,25 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   const [data, setData] = useState<Candles | null>(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
+  // option-writer support / resistance (from the nearest expiry's open interest), drawn as lines while the switch is on
+  const [oi, setOi] = useState<OiLevel[]>([])
+  const [oiErr, setOiErr] = useState('')
+  useEffect(() => {
+    setOi([]); setOiErr('')
+    if (!overlays.oiLevels || !symbol) return
+    let off = false
+    const load = () => api.optionExpiries(symbol)
+      .then((e) => api.optionChain(symbol, e[0]))
+      .then((d) => { const s = oiSummary(d); if (!off) { setOi(s ? oiLevels(s) : []); setOiErr(s ? '' : 'Not enough option data') } })
+      .catch((e) => { if (!off) setOiErr((e as Error).message) })
+    load()
+    const t = window.setInterval(load, 60000)
+    return () => { off = true; window.clearInterval(t) }
+  }, [symbol, overlays.oiLevels])
+  const redrawn = useRef(0) // when the chart was last redrawn from loaded data
 
   // the period button chosen under the chart (id changes on every click, so clicking it again resets the view)
-  const [range, setRange] = useState<(Range & { id: number }) | null>(null)
+  const [range, setRange] = useState<(Range & { id: number }) | null>(() => (opensOn6M ? { ...RANGES.find((x) => x.label === '6M')!, id: 1 } : null))
   const pickRange = (r: Range) => { setIntervalSel(r.interval); setRange({ ...r, id: Date.now() }) }
 
   // Switching shows the last copy instantly (if any) and refreshes behind it; with nothing cached the old chart is
@@ -92,11 +112,23 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
     if (!symbol) { setData(null); return }
     const key = `${symbol}|${interval}`
     const cached = cache.current.get(key) ?? null
-    setData(cached); setErr(''); setLoading(!cached)
+    setData(cached); redrawn.current = Date.now(); setErr(''); setLoading(!cached)
     let cancelled = false
     const load = () => {
       api.candles(symbol, interval)
-        .then((d) => { cache.current.set(key, d); if (!cancelled) { setData(d); setErr('') } })
+        .then((d) => {
+          cache.current.set(key, d)
+          if (cancelled) return
+          setErr('')
+          // The chart is redrawn from scratch whenever its data changes, which made it flicker and jump on a fast 1 minute chart.
+          // The live price already moves the last candle every 2 seconds, so redraw only for a new candle or every 20 seconds.
+          setData((cur) => {
+            const same = cur && cur.symbol === d.symbol && cur.interval === d.interval && cur.time.length === d.time.length
+            if (same && Date.now() - redrawn.current < 20000) return cur
+            redrawn.current = Date.now()
+            return d
+          })
+        })
         .catch((e) => { if (!cancelled) setErr(e.message) })
         .finally(() => { if (!cancelled) setLoading(false) })
     }
@@ -108,15 +140,15 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
           }, 4000 + n * 3000))
       : []
     const intraday = interval !== '1d' && interval !== '1wk'
-    const t = window.setInterval(load, intraday && marketOpen ? 30000 : 300000)
+    const t = window.setInterval(load, intraday && marketOpen ? 5000 : 300000)
     return () => { cancelled = true; window.clearInterval(t); timers.forEach(window.clearTimeout) }
   }, [symbol, interval, marketOpen, cache, warm])
 
   // Clears every filter for good (not a hide/show mode): add back only the ones you want, one after the other
-  const isClean = !overlays.sma20 && !overlays.sma50 && !overlays.sma200 && !overlays.bb && pivotType === 'off' && !showLevels
+  const isClean = !overlays.sma20 && !overlays.sma50 && !overlays.sma100 && !overlays.sma200 && !overlays.bb && pivotType === 'off' && !showLevels
     && !ind.showRsi && !ind.showMacd && !extras.some((x) => x.shown)
   function cleanChart() {
-    setOverlays((o) => ({ ...o, sma20: false, sma50: false, sma200: false, bb: false, range: true }))
+    setOverlays((o) => ({ ...o, sma20: false, sma50: false, sma100: false, sma200: false, bb: false, range: true }))
     setPivotType('off'); setPivotRates(false); setShowLevels(false)
     setInd({ showRsi: false, showMacd: false })
     setExtras((cur) => cur.map((x) => ({ ...x, shown: false })))
@@ -145,7 +177,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   const prevClose = data && bi > 0 ? data.close[bi - 1] : data && bi === 0 ? data.open[0] : 0
   const chg = data && bi >= 0 ? data.close[bi] - prevClose : 0
   const chgPct = prevClose ? (chg / prevClose) * 100 : 0
-  const activeCount = [overlays.trend, overlays.zigzag, overlays.range !== false, overlays.sma20, overlays.sma50, overlays.sma200, overlays.bb, ind.showRsi, ind.showMacd, showLevels, pivotType !== 'off'].filter(Boolean).length
+  const activeCount = [overlays.trend, overlays.zigzag, overlays.range !== false, overlays.sma20, overlays.sma50, overlays.sma100, overlays.sma200, overlays.bb, ind.showRsi, ind.showMacd, showLevels, pivotType !== 'off'].filter(Boolean).length
   // the Indicators menu closes when you click anywhere else
   useEffect(() => {
     if (!menu) return
@@ -173,11 +205,12 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
               {menu && (
                 <div className="indmenu">
                   <div className="grp"><b>Lines</b>
-                    {(['trend', 'zigzag', 'range', 'bigVolume'] as const).map((k) => (
-                      <label key={k} title={k === 'bigVolume' ? 'Thick bars where volume is far above its 20-bar average (set the level below)' : k === 'range' ? "Horizontal lines at the highest high and lowest low of the last 30 visible candles' peaks and troughs" : k === 'zigzag' ? 'Swing highs and lows labelled HH / HL (higher) and LH / LL (lower)' : 'Trend line and channel through the visible bars'}>
-                        <input type="checkbox" checked={k === 'bigVolume' ? overlays[k] !== false : !!overlays[k]} onChange={() => setOverlays({ ...overlays, [k]: k === 'bigVolume' ? overlays[k] === false : !overlays[k] })} />{k === 'trend' ? 'Trend channel' : k === 'zigzag' ? 'ZigZag (HH/HL/LH/LL)' : k === 'range' ? 'Range high / low' : 'Big volume days'}
+                    {(['trend', 'zigzag', 'range', 'bigVolume', 'oiLevels'] as const).map((k) => (
+                      <label key={k} title={k === 'oiLevels' ? 'Support and resistance from option open interest: the strike with the most Put OI below the price (support) and Call OI above it (resistance), plus the OI-weighted average of the top three on each side' : k === 'bigVolume' ? 'Thick bars where volume is far above its 20-bar average (set the level below)' : k === 'range' ? "Horizontal lines at the highest high and lowest low of the last 30 visible candles' peaks and troughs" : k === 'zigzag' ? 'Swing highs and lows labelled HH / HL (higher) and LH / LL (lower)' : 'Trend line and channel through the visible bars'}>
+                        <input type="checkbox" checked={k === 'bigVolume' ? overlays[k] !== false : !!overlays[k]} onChange={() => setOverlays({ ...overlays, [k]: k === 'bigVolume' ? overlays[k] === false : !overlays[k] })} />{k === 'trend' ? 'Trend channel' : k === 'zigzag' ? 'ZigZag (HH/HL/LH/LL)' : k === 'range' ? 'Range high / low' : k === 'oiLevels' ? 'OI support / resistance' : 'Big volume days'}
                       </label>
                     ))}
+                    {overlays.oiLevels && oiErr && <div className="muted nm">OI levels: {oiErr}</div>}
                     {overlays.bigVolume !== false && (
                       <select className="zzsens" value={overlays.bigVolumeTimes ?? 2.5} title="Big volume level: how many times the 20-bar average a bar must trade to be highlighted"
                         onChange={(e) => { localStorage.setItem('ls-vol-times', e.target.value); setOverlays({ ...overlays, bigVolumeTimes: Number(e.target.value) }) }}>
@@ -196,7 +229,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
                     )}
                   </div>
                   <div className="grp"><b>Averages</b>
-                    {(['sma20', 'sma50', 'sma200', 'bb'] as const).map((k) => (
+                    {(['sma20', 'sma50', 'sma100', 'sma200', 'bb'] as const).map((k) => (
                       <label key={k}><input type="checkbox" checked={!!overlays[k]} onChange={() => setOverlays({ ...overlays, [k]: !overlays[k] })} />{k === 'bb' ? 'Bollinger bands' : k.toUpperCase().replace('SMA', 'SMA ')}</label>
                     ))}
                   </div>
@@ -219,8 +252,9 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
             </div>
             <div className="seg">
               <button className={isClean ? 'on' : ''} onClick={cleanChart} title="Selecting it clears every indicator, pivot and level (only price, volume, trend line, ZigZag and range stay). It lights up while the chart is clean and goes off by itself as soon as you add one back.">Clean</button>
-              <button className={saved ? 'on' : ''} onClick={saveLayout} title="Save this chart layout (timeframe, chart type, indicators, pivots, ZigZag and panel sizes). It opens like this next time.">{saved ? '✓ Saved' : 'Save'}</button>
+              <button className={saved ? 'on' : ''} onClick={saveLayout} title="Save your indicator setup (chart type, averages, pivots, ZigZag, range, RSI/MACD and extra indicators) so charts open like this next time. The timeframe is not saved: charts always open on 1D and 6M.">{saved ? '✓ Saved' : 'Save'}</button>
             </div>
+            {onHelp && <div className="seg"><button onClick={() => onHelp('5-indicators-menu')} title="Open the guide: what every chart button and line means">?</button></div>}
           </>
         )}
       </div>
@@ -238,7 +272,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         {picker && <IndicatorPicker active={new Set(extras.map((x) => x.id))} onAdd={addExtra} onRemove={onExtras.remove} onClose={() => setPicker(false)} />}
         {loading && !data && <div className="loadmid">Loading {INTERVAL_LABEL[interval]} chart…</div>}
         {data && (
-          <StockChart data={data} range={range} chartType={chartType} overlays={overlays} pivotType={pivotType}
+          <StockChart data={data} range={range} oi={oi} chartType={chartType} overlays={overlays} pivotType={pivotType}
             pivotRates={pivotRates} showPanes buys={buys} ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={quote} levels={showLevels ? levels : null} theme={theme} />
         )}
       </div>

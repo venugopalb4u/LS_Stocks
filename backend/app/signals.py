@@ -71,6 +71,12 @@ def swing_signal(df: pd.DataFrame, prev_hlc: tuple | None, news_score: float, ne
         t, tx = -0.3, "Below the 50-day average"
     else:
         t, tx = 0.0, "No clear trend"
+    # the 100-day average is the medium-term line between the 50 and 200: above it supports the trend, below it weakens it
+    s100 = ind.sma(c, 100).dropna()
+    if len(s100):
+        above = last > float(s100.iloc[-1])
+        t = max(-1.0, min(1.0, t + (0.15 if above else -0.15)))
+        tx += "; above the 100-day average" if above else "; below the 100-day average"
     f["trend"] = _f(t, tx)
 
     # RSI
@@ -214,6 +220,8 @@ def long_term_signal(daily: pd.DataFrame, weekly: pd.DataFrame, profile: dict,
     sma50 = _last(ind.sma(c, 50))
     sma200_s = ind.sma(c, 200).dropna()
     sma200 = float(sma200_s.iloc[-1]) if len(sma200_s) else None
+    sma100_s = ind.sma(c, 100).dropna()
+    sma100 = float(sma100_s.iloc[-1]) if len(sma100_s) else None
     f: dict = {}
 
     # trend vs 200-DMA
@@ -227,6 +235,11 @@ def long_term_signal(daily: pd.DataFrame, weekly: pd.DataFrame, profile: dict,
         f["trend"] = _f(-0.3, "Below the 200-day average (50-day still above): weakening")
     else:
         f["trend"] = _f(-1.0, "Below the 200-day average with 50-day below it (death-cross zone)")
+    # the 100-day average is the middle step: holding above it confirms the trend, losing it is an early warning
+    if sma100 is not None:
+        above = last > sma100
+        f["trend"] = _f(max(-1.0, min(1.0, f["trend"]["score"] + (0.15 if above else -0.15))),
+                        f["trend"]["text"] + ("; above the 100-day average" if above else "; below the 100-day average"))
 
     # weekly momentum
     wc = weekly["close"]

@@ -26,7 +26,7 @@ export type PivotPeriod = 'day' | 'week' | 'month' | 'year'
 export function autoPeriod(interval: string): PivotPeriod {
   if (interval === '1wk') return 'year'
   if (interval === '1d') return 'month'
-  if (interval === '1h') return 'week'
+  if (interval === '1h' || interval === '2h' || interval === '4h') return 'week'
   return 'day'
 }
 
@@ -80,4 +80,4 @@ export function futureTimes(last: number, step: number, count: number, interval:
 }
 
 /** How many bars make about 2 trading days on each timeframe. */
-export const TWO_DAYS_BARS: Record<string, number> = { '1d': 2, '1wk': 2, '1h': 14, '15m': 50, '5m': 150, '1m': 100 }
+export const TWO_DAYS_BARS: Record<string, number> = { '1d': 2, '1wk': 2, '1h': 14, '2h': 7, '4h': 4, '15m': 50, '5m': 150, '1m': 100 }

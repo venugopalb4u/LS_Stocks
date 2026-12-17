@@ -16,6 +16,8 @@ run-all.cmd
 
 Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd backend && .venv\Scripts\python -m pytest`.
 
+**Using the chart:** see the [Chart Guide](docs/CHART_GUIDE.md) for every chart feature, with steps and examples.
+
 ## Status
 
 Done: watchlist, NSE history/quotes via yfinance (~15 min delayed), indicators (RSI, MACD, SMA/EMA, Bollinger, ATR, 4 pivot types), interactive charts, live prices over WebSocket, news (Google News RSS + word-list sentiment), events (earnings, dividends, splits), sector strength (Nifty sector indices), swing and long-term signal engines, ranked Opportunities table, Sectors heatmap.
