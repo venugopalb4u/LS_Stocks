@@ -41,7 +41,7 @@ export interface Candles {
   close: number[]
   volume: number[]
   indicators: Record<
-    | 'sma20' | 'sma50' | 'sma100' | 'sma200' | 'ema20' | 'rsi' | 'macd' | 'macd_signal'
+    | 'sma20' | 'sma50' | 'sma100' | 'sma200' | 'ema20' | 'ema50' | 'ema100' | 'ema200' | 'rsi' | 'macd' | 'macd_signal'
     | 'macd_hist' | 'bb_upper' | 'bb_mid' | 'bb_lower' | 'atr',
     (number | null)[]
   >
@@ -91,8 +91,13 @@ export const api = {
   analysis: (s: string) => req<Analysis>(`/api/stocks/${encodeURIComponent(s)}/signals`),
   news: (s: string) => req<NewsResp>(`/api/stocks/${encodeURIComponent(s)}/news`),
   ideas: () => req<Idea[]>('/api/ideas'),
+  newOpportunities: () => req<NewOpp[]>('/api/new-opportunities'),
+  newOppNews: (symbols: string[]) => req<Record<string, NewsInfo>>(`/api/new-opportunities/news?symbols=${encodeURIComponent(symbols.join(','))}`),
+  newOppResults: (symbols: string[]) => req<Record<string, ResultsDate | null>>(`/api/new-opportunities/results?symbols=${encodeURIComponent(symbols.join(','))}`),
+  stockCheck: (symbols: string[]) => req<Record<string, Partial<StockCheck>>>(`/api/analysis?symbols=${encodeURIComponent(symbols.join(','))}`),
   opportunities: () => req<OppRow[]>('/api/signals'),
   sectors: () => req<SectorOverview>('/api/sectors'),
+  sectorStocks: (index: string) => req<SectorStocks>(`/api/sector-stocks?index=${encodeURIComponent(index)}`),
   alerts: () => req<{ unread: number; items: AlertItem[] }>('/api/alerts'),
   markRead: () => req<void>('/api/alerts/read', { method: 'POST' }),
   scanNow: () => req<{ created: number }>('/api/alerts/scan', { method: 'POST' }),
@@ -146,6 +151,59 @@ export interface Idea {
   action: 'BUY' | 'SELL' | 'WATCH'; score: number; confidence: number
   entry: number; stop: number; target: number; rr: number | null; potential_pct: number; risk_pct: number
   as_of: string; reasons: string[]; in_watchlist: boolean
+  swing: Swing | null // swing levels, volume, RSI, MACD, channel, delivery and score for the filters
+}
+/** A stock's measurements, as on the New opportunity page, without the identity fields. */
+export type Swing = Omit<NewOpp, 'symbol' | 'name' | 'sector' | 'market_cap_cr' | 'cap_class' | 'in_watchlist'>
+/** One Nifty 200 stock's measurements for the New opportunity page (filtered in the browser). */
+/** A breakout still holding: the level that was broken, how many days ago, and how far the price is now above it. */
+export interface Breakout { level: number; days_ago: number; pct_above: number }
+export interface NewOpp {
+  symbol: string; name: string; sector: string; market_cap_cr: number | null; cap_class: 'Large cap' | 'Mid cap' | 'Small cap' | 'Unknown'
+  price: number; change_pct: number; as_of: string; in_watchlist: boolean
+  sma50: number | null; sma100: number | null; sma200: number | null
+  up_break: Breakout | null // closed above the highest high of the 20 days before it
+  down_break: Breakout | null // a falling stock that closed above its last lower high
+  higher_high: { price: number; days_ago: number; fall_pct: number } | null // the swing high the stock came down from, when it was a higher high
+  lower_high: { label: string; price: number; gap_pct: number; days_ago: number } | null // last swing high when it was lower than the one before; gap_pct = % the price is below it
+  lower_low: { label: string; price: number; gap_pct: number; days_ago: number } | null // last swing low when it was lower than the one before; gap_pct = % the price is above it
+  higher_low: { label: string; price: number; gap_pct: number; days_ago: number } | null
+  at_hh: { label: string; price: number; gap_pct: number; days_ago: number } | null // last swing high when it is a higher high; gap_pct = % the price is below it (negative once above)
+  vol_ratios: number[]; vol_up: boolean[]
+  rsi: number; rsi_prev: number
+  macd: number; macd_signal: number; macd_hist: number; macd_hist_prev: number
+  ret: { m1: number | null; m3: number | null; m6: number | null } // % return over about 1, 3 and 6 months
+  uptrend: boolean; structure_up: boolean // a rising channel with a higher high and a higher low / just the swing sequence
+  channel: Channel | null
+  retest: Retest | null
+  vol_q: VolQ
+  stop: number | null; target: number | null; rr: number | null // reward against risk (capped at 10)
+  sell: SellTrigger[] // reasons to think about booking profit
+  delivery: Delivery | null // NSE delivered share of traded volume
+  score: number // 0 to 100: how many things line up for a buy
+}
+/** The channel fitted to the last 120 closes: slope (% per 20 days), where the price sits in it (0 lower line, 100 upper line) and today's two lines. */
+export interface Channel { slope_pct: number; pos: number; lower: number; upper: number }
+/** A higher high that was broken (price ran past it and held) and that the price has now come back to. */
+export interface Retest { level: number; broke_days_ago: number; gap_pct: number; ran_pct: number }
+export interface VolQ {
+  buy: { ratio: number; days_ago: number; close_pos: number; at_low: boolean } | null // heaviest green day of the last 10
+  sell: { ratio: number; days_ago: number } | null // heaviest red day of the last 10
+  dryup: number | null // average volume ratio while the stock pulled back (under 0.9 = quiet selling)
+}
+export interface SellTrigger { key: string; level: 'warn' | 'danger'; text: string }
+export interface Delivery { latest: number; avg: number; days: number }
+export interface ResultsDate { date: string; days: number }
+export interface BuyCheckItem { key: string; title: string; status: 'good' | 'warn' | 'bad' | 'na'; detail: string }
+export interface BuyVerdict { verdict: 'good' | 'wait' | 'avoid'; headline: string; checks: BuyCheckItem[] }
+/** The full analysis of one stock (the buy popup and the sell alerts): the same measurements, plus the checklist. */
+export interface StockCheck extends Omit<NewOpp, 'symbol' | 'name' | 'sector' | 'market_cap_cr' | 'cap_class' | 'in_watchlist'> {
+  results: ResultsDate | null; check: BuyVerdict; error?: string
+}
+/** Recent headlines for a stock, each with its tone (-1 to 1) and what it is about (Results, Orders, Upgrade, Dividend, Expansion). */
+export interface NewsInfo {
+  score: number; label: 'positive' | 'neutral' | 'negative'; count: number
+  headlines: { title: string; source: string; link: string; published: string; sentiment: number; tags: string[] }[]
 }
 export interface OppRow {
   symbol: string; name?: string; error?: string
@@ -156,6 +214,8 @@ export interface NewsResp {
   summary: { score: number; label: string; count: number }
   items: { title: string; source: string; link: string; published: string; sentiment: number }[]
 }
+/** The stocks in one sector index with today's change, best first (price and change are null when a quote is missing). */
+export interface SectorStocks { index: string; name: string; stocks: { symbol: string; name: string; price: number | null; change: number | null; change_pct: number | null; swing: Swing | null }[] }
 export interface SectorOverview {
   benchmark: { name: string; returns: Record<string, number | null> }
   sectors: { index: string; name: string; returns: Record<string, number | null>; vs_nifty: Record<string, number | null> }[]

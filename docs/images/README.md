@@ -17,5 +17,12 @@ Use the example stock of your choice, with the light theme and a window about 14
 | 09-oi-analysis.png | OI analysis panel (red calls, green puts, ITM/ATM/OTM bands, levels line) |
 | 10-oi-lines.png | The four OI support/resistance lines on the price chart |
 | 11-quick-view.png | Quick view switched on |
+| 12-new-opp-tabs.png | New opportunity page: the four tabs with counts and a few rows |
+| 13-new-opp-filters.png | The left filter panel on the Pullback tab |
+| 14-buy-checklist.png | The buy checklist popup (click Buy… on a row) |
+| 15-sell-triggers.png | Portfolio page with the sell-trigger banner and badges |
+| 16-compare.png | The compare window: banner, charts side by side, table below |
+| 17-ideas-filters.png | Trade ideas with the floating Filters window open |
+| 18-sector-stocks.png | Sectors page with a tile selected and its stocks listed below |
 
 Tip: crop out personal details such as holdings and amounts before sharing the guide outside this repository.

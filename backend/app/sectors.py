@@ -1,5 +1,11 @@
 """Sector strength using Nifty sector indices as proxies."""
+import csv
+import io
+import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import httpx
 
 from . import market
 
@@ -77,3 +83,58 @@ def stock_vs_sector(symbol: str) -> dict:
         "stock_vs_sector_1w": diff(s["1w"], sec["1w"]),
         "sector_vs_nifty_1w": diff(sec["1w"], bench["1w"]),
     }
+
+
+# ---------------------------------------------------------------- the stocks inside each sector index
+# NSE publishes each index's constituents as a small CSV. They are fetched once a day; the last good copy is kept on disk in case NSE is unreachable.
+_LIST = {"^NSEBANK": "bank", "^CNXIT": "it", "^CNXAUTO": "auto", "^CNXPHARMA": "pharma", "^CNXFMCG": "fmcg", "^CNXMETAL": "metal",
+         "^CNXENERGY": "energy", "^CNXREALTY": "realty", "^CNXINFRA": "infra", "^CNXPSE": "pse"}
+_URL = "https://nsearchives.nseindia.com/content/indices/ind_nifty{}list.csv"
+_FILE = Path(__file__).resolve().parent.parent / "data" / "sector_members.json"
+
+
+def _saved() -> dict:
+    try:
+        return json.loads(_FILE.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def members(index: str) -> list[dict]:
+    """[{symbol, name}] of the stocks in a sector index (symbols as Yahoo uses them, e.g. TCS.NS)."""
+    if index not in _LIST:
+        return []
+
+    def go():
+        try:
+            r = httpx.get(_URL.format(_LIST[index]), headers={"User-Agent": "Mozilla/5.0"}, timeout=25, follow_redirects=True)
+            r.raise_for_status()
+            rows = [{"symbol": x["Symbol"].strip() + ".NS", "name": x["Company Name"].strip()} for x in csv.DictReader(io.StringIO(r.text)) if x.get("Symbol")]
+            if rows:
+                saved = _saved()
+                saved[index] = rows
+                _FILE.parent.mkdir(parents=True, exist_ok=True)
+                _FILE.write_text(json.dumps(saved), encoding="utf-8")
+                return rows
+        except Exception:  # noqa: BLE001
+            pass
+        return _saved().get(index, [])
+
+    return market._cached(("sectormembers", index), 86400, go)
+
+
+def sector_stocks(index: str) -> dict:
+    """The stocks of one sector with today's price and change, best first. Real-time from a connected broker, else Yahoo (delayed)."""
+    from . import newopps  # the swing levels, volume, RSI and MACD the page's filters use (kept 10 minutes per stock)
+    mem = members(index)
+    quotes = {q["symbol"]: q for q in market.fetch_quotes([m["symbol"] for m in mem])} if mem else {}
+    with ThreadPoolExecutor(8) as pool:
+        swings = list(pool.map(lambda m: newopps.swing_view(m["symbol"]), mem))
+    rows = []
+    for m, sw in zip(mem, swings):
+        q = quotes.get(m["symbol"]) or {}
+        ok = q.get("ok", False) and q.get("change_pct") is not None
+        rows.append({"symbol": m["symbol"], "name": m["name"], "price": q.get("price") if ok else None,
+                     "change": q.get("change") if ok else None, "change_pct": q.get("change_pct") if ok else None, "swing": sw})
+    rows.sort(key=lambda r: (r["change_pct"] is None, -(r["change_pct"] or 0)))  # highest gain first, stocks without a quote last
+    return {"index": index, "name": SECTORS.get(index, index), "stocks": rows}

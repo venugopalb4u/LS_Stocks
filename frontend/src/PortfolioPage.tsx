@@ -1,6 +1,6 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
 import StockLogo from './StockLogo'
-import { api, FieldErrors, type Candles, type Holding, type StockHit } from './api'
+import { api, FieldErrors, type Candles, type Holding, type SellTrigger, type StockHit } from './api'
 import ChartPopup from './ChartPopup'
 import PortfolioInsights from './PortfolioInsights'
 import type { Theme } from './theme'
@@ -8,7 +8,7 @@ import { cls, fmt, short } from './util'
 
 const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10) // IST
 const blank = (symbol = '', price = '') => ({ symbol, qty: '', price, bought_on: today() })
-export interface BuyPrefill { symbol: string; price?: number }
+export interface BuyPrefill { symbol: string; price?: number; at?: number }
 
 type SortKey = 'symbol' | 'qty' | 'avg' | 'price' | 'cost' | 'value' | 'day' | 'gain' | 'trend'
 const COLUMNS: [SortKey, string][] = [['symbol', 'Stock'], ['qty', 'Qty'], ['avg', 'Buy price'], ['price', 'Now'], ['cost', 'Invested'], ['value', 'Value'], ['day', 'Today'], ['gain', 'Profit / loss'], ['trend', 'Trend']]
@@ -21,8 +21,8 @@ const savedSort = (): { key: SortKey; dir: 1 | -1 } | null => {
 }
 
 /** Record what you bought (nothing is ordered with the broker) and follow each stock's profit and trend. */
-export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cache }: {
-  prefill: BuyPrefill | null; onOpen: (s: string) => void
+export default function PortfolioPage({ prefill, onOpen, onCheck, theme, marketOpen, cache }: {
+  prefill: BuyPrefill | null; onOpen: (s: string) => void; onCheck: (symbol: string, price?: number) => void // opens the pre-buy checklist
   theme: Theme; marketOpen: boolean; cache: MutableRefObject<Map<string, Candles>>
 }) {
   const [open, setOpen] = useState<string[]>([]) // stocks whose individual buys are shown (ⓘ)
@@ -96,6 +96,18 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
       return (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y)) * sort.dir
     })
   }
+  // sell triggers (top of the channel, heavy red volume, overbought RSI turning down, a broken higher low) for every stock you hold
+  const [sells, setSells] = useState<Record<string, SellTrigger[]>>({})
+  const heldKey = Array.from(new Set((rows ?? []).map((r) => r.symbol))).sort().join(',')
+  useEffect(() => {
+    if (!heldKey) return
+    let off = false
+    const go = () => api.stockCheck(heldKey.split(',')).then((r) => { if (!off) setSells(Object.fromEntries(Object.entries(r).map(([s, a]) => [s, a.sell ?? []]))) }).catch(() => {})
+    go()
+    const t = window.setInterval(go, 300000)
+    return () => { off = true; window.clearInterval(t) }
+  }, [heldKey])
+  const alerting = groups.filter((g) => (sells[g.symbol] ?? []).length > 0)
   const priced = groups.filter((g) => g.value !== null)
   const invested = priced.reduce((a, g) => a + g.cost, 0), value = priced.reduce((a, g) => a + (g.value ?? 0), 0)
   const today_ = priced.reduce((a, g) => a + (g.day ?? 0), 0), before = value - today_ // value at the previous close
@@ -141,6 +153,20 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
 
       {!rows && !formErr && <div className="muted pad">Loading your portfolio…</div>}
       {rows && groups.length === 0 && <div className="muted pad">No buys recorded yet. Add one above, or use “+ Buy” above any chart.</div>}
+      {alerting.length > 0 && (
+        <div className="sellbanner" role="alert">
+          <b>Sell triggers</b> <span className="muted">reasons to think about booking profit or protecting what you have. Click a stock to see its chart.</span>
+          <ul>
+            {alerting.map((g) => (
+              <li key={g.symbol}>
+                <button className="linklike" onClick={() => onOpen(g.symbol)}><b>{short(g.symbol)}</b></button>
+                {g.value !== null && <span className={cls(g.value - g.cost)}> {pl(g.value - g.cost, g.cost)}</span>}
+                {sells[g.symbol].map((t) => <div key={t.key} className={`sellitem ${t.level}`}>{t.level === 'danger' ? '⛔' : '⚠'} {t.text}</div>)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {groups.length > 0 && (
         <>
           <div className="stats">
@@ -165,13 +191,14 @@ export default function PortfolioPage({ prefill, onOpen, theme, marketOpen, cach
                 <tr className="pfstock" onClick={() => onOpen(g.symbol)} title="Open the chart with your buy price">
                   <td className="pfname"><StockLogo symbol={g.symbol} /><b>{short(g.symbol)}</b>{' '}
                     <button className={`pfinfo ${open.includes(g.symbol) ? 'on' : ''}`} aria-expanded={open.includes(g.symbol)} title={`${open.includes(g.symbol) ? 'Hide' : 'Show'} buy details, edit and delete (${g.lots.length} ${g.lots.length === 1 ? 'buy' : 'buys'})`}
-                      onClick={(e) => { e.stopPropagation(); toggle(g.symbol); setConfirm(null) }}>ⓘ</button> <button className="pfchart" title="Clean chart with your buy price" onClick={(e) => { e.stopPropagation(); setViewing(g.symbol) }}>📈 Chart</button></td><td><b>{g.qty}</b></td>
+                      onClick={(e) => { e.stopPropagation(); toggle(g.symbol); setConfirm(null) }}>ⓘ</button> <button className="pfchart" title="Clean chart with your buy price" onClick={(e) => { e.stopPropagation(); setViewing(g.symbol) }}>📈 Chart</button>
+                    {(sells[g.symbol] ?? []).length > 0 && (() => { const s = sells[g.symbol], danger = s.some((t) => t.level === 'danger'); return <span className={`sellbadge ${danger ? 'danger' : 'warn'}`} title={s.map((t) => t.text).join('\n')}>{danger ? '⛔ Trend broken' : '⚠ Book profit?'}</span> })()}</td><td><b>{g.qty}</b></td>
                   <td><b>{fmt(g.avg)}</b>{g.lots.length > 1 && <div className="muted nm">average</div>}</td>
                   <td>{fmt(g.price ?? undefined)}</td><td>{fmt(g.cost)}</td><td>{fmt(g.value ?? undefined)}</td>
                   <td className={g.day === null ? '' : cls(g.day)}>{g.day === null || g.prev === null ? '–' : pl(g.day, g.prev * g.qty)}</td>
                   <td className={g.value === null ? '' : cls(g.value - g.cost)}>{g.value === null ? '–' : pl(g.value - g.cost, g.cost)}</td>
                   <td className={g.trend === 'Up' ? 'up' : g.trend === 'Down' ? 'down' : 'muted'} title="Price against its 20 and 50 day averages">{g.trend === 'Up' ? '▲ Up' : g.trend === 'Down' ? '▼ Down' : g.trend ?? '–'}</td>
-                  <td><button onClick={(e) => { e.stopPropagation(); setForm(blank(g.symbol, g.price ? String(g.price) : '')); setEditId(null); setErrs({}) }}>Buy more</button></td>
+                  <td><button title="Check the setup, then add a buy" onClick={(e) => { e.stopPropagation(); onCheck(g.symbol, g.price ?? undefined) }}>Buy more</button></td>
                 </tr>
                 {open.includes(g.symbol) && g.lots.map((l) => (
                   <tr key={l.id} className="pflot">

@@ -6,6 +6,9 @@ import Badge from './Badge'
 import BacktestPage from './BacktestPage'
 import BrokerMenu from './BrokerMenu'
 import HelpPage from './HelpPage'
+import NewOpportunityPage from './NewOpportunityPage'
+import BuyCheck from './BuyCheck'
+import ComparePopup from './ComparePopup'
 import Icon from './Icon'
 import OptionChainPopup from './OptionChainPopup'
 import OiAnalysis from './OiAnalysis'
@@ -24,7 +27,7 @@ import { useQuotes } from './useQuotes'
 import { cls, fmt, short } from './util'
 import './App.css'
 
-type View = 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help'
+type View = 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp'
 type Tab = 'chart' | 'overview'
 
 
@@ -64,6 +67,13 @@ export default function App() {
   const [selected, setSelected] = useState('')
   const [lists, setLists] = useState<WatchList[]>([])
   const [buyFor, setBuyFor] = useState<BuyPrefill | null>(null) // stock to prefill on the Portfolio page
+  const [checkFor, setCheckFor] = useState<BuyPrefill | null>(null) // stock whose pre-buy checklist is open
+  const [ideasFilters, setIdeasFilters] = useState(false) // a filter window (Trade ideas or Sectors) is open: the watchlist folds to the left to give the list room
+  const [cmpMode, setCmpMode] = useState(false) // watchlist checkboxes are on: pick 2 or 3 stocks to compare
+  const [cmpSel, setCmpSel] = useState<string[]>([])
+  const [cmpOpen, setCmpOpen] = useState(false) // the comparison window is open (it shows the ticked stocks and stays open while you tick others)
+  const toggleCmp = (s: string) => setCmpSel((c) => (c.includes(s) ? c.filter((x) => x !== s) : c.length < 3 ? [...c, s] : c))
+  const stopCmp = () => { setCmpMode(false); setCmpSel([]); setCmpOpen(false) }
   const [listId, setListIdState] = useState(() => Number(localStorage.getItem('ls-list')) || 0)
   const setListId = (id: number) => { localStorage.setItem('ls-list', String(id)); setListIdState(id) }
   const activeList = lists.find((l) => l.id === listId) ?? lists[0]
@@ -71,6 +81,7 @@ export default function App() {
   const [addErr, setAddErr] = useState('')
   const [adding, setAdding] = useState(false)
   const [view, setView] = useState<View>('chart')
+  const [filterHost, setFilterHost] = useState<HTMLElement | null>(null) // left panel that holds the New opportunity filters
   const [helpTopic, setHelpTopic] = useState('') // section of the guide to open
   const openHelp = (topic = '') => { setHelpTopic(topic); setView('help') }
   const [tab, setTab] = useState<Tab>('chart')
@@ -132,12 +143,36 @@ export default function App() {
 
   const candleCache = useRef(new Map<string, Candles>()) // shared by both chart panes
 
-  // the stocks of the list on screen; search results already in it are not offered again
-  const listItems = useMemo(() => items.filter((i) => activeList?.symbols.includes(i.symbol)), [items, activeList])
+  // favourites (a star on a stock, shared by every list) and the order you dragged each list into: both kept in the browser
+  const [favs, setFavs] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('ls-favs') ?? '[]') } catch { return [] } })
+  const [favOnly, setFavOnly] = useState(() => localStorage.getItem('ls-fav-only') === '1')
+  const [order, setOrder] = useState<Record<string, string[]>>(() => { try { return JSON.parse(localStorage.getItem('ls-wl-order') ?? '{}') } catch { return {} } })
+  const [dragSym, setDragSym] = useState('')
+  const [overSym, setOverSym] = useState('')
+  const toggleFav = (s: string) => setFavs((f) => { const n = f.includes(s) ? f.filter((x) => x !== s) : [...f, s]; localStorage.setItem('ls-favs', JSON.stringify(n)); return n })
+  const toggleFavOnly = () => setFavOnly((v) => { localStorage.setItem('ls-fav-only', v ? '0' : '1'); return !v })
+  // the stocks of the list on screen, in the order you dragged them into; search results already in it are not offered again
+  const listItems = useMemo(() => {
+    const own = items.filter((i) => activeList?.symbols.includes(i.symbol))
+    const ord = order[String(activeList?.id)] ?? []
+    const at = (s: string) => { const k = ord.indexOf(s); return k < 0 ? 1e9 : k }
+    return [...own].sort((a, b) => at(a.symbol) - at(b.symbol)) // stocks never dragged keep their place after the dragged ones
+  }, [items, activeList, order])
   const matches = useMemo(() => {
     const s = search.trim().toLowerCase()
-    return s ? listItems.filter((i) => i.symbol.toLowerCase().includes(s) || i.name.toLowerCase().includes(s)) : listItems
-  }, [listItems, search])
+    const base = favOnly ? listItems.filter((i) => favs.includes(i.symbol)) : listItems
+    return s ? base.filter((i) => i.symbol.toLowerCase().includes(s) || i.name.toLowerCase().includes(s)) : base
+  }, [listItems, search, favOnly, favs])
+  /** Drop `from` where `to` is. The whole list's order is saved, so it also works while only favourites are shown. */
+  const dropOn = (from: string, to: string) => {
+    if (!from || from === to || !activeList) return
+    const all = listItems.map((i) => i.symbol)
+    const a = all.indexOf(from), b = all.indexOf(to)
+    if (a < 0 || b < 0) return
+    all.splice(a, 1)
+    all.splice(b, 0, from)
+    setOrder((o) => { const n = { ...o, [String(activeList.id)]: all }; localStorage.setItem('ls-wl-order', JSON.stringify(n)); return n })
+  }
 
   // autocomplete: suggest NSE stocks by symbol or company name (debounced)
   const [hits, setHits] = useState<StockHit[]>([])
@@ -175,6 +210,7 @@ export default function App() {
     { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart', go: () => { setView('chart'); setTab('chart') } },
     { id: 'options', icon: 'options', label: 'OI Analysis', on: view === 'chart' && tab === 'chart' && showOi, go: () => { const on = view === 'chart' && tab === 'chart' && showOi; setView('chart'); setTab('chart'); setShowOi(!on) } },
     { id: 'portfolio', icon: 'portfolio', label: 'Portfolio', on: view === 'portfolio', go: () => { setBuyFor(null); setView('portfolio') } },
+    { id: 'newopp', icon: 'plus', label: 'New opportunity', on: view === 'newopp', go: () => setView('newopp') },
     { id: 'ideas', icon: 'ideas', label: 'Trade ideas', on: view === 'ideas', go: () => setView('ideas') },
     { id: 'opps', icon: 'target', label: 'Ranking', on: view === 'opps', go: () => setView('opps') },
     { id: 'sectors', icon: 'sectors', label: 'Sectors', on: view === 'sectors', go: () => setView('sectors') },
@@ -205,14 +241,23 @@ export default function App() {
         <div className="avatar">LS</div>
       </header>
 
-      <div className={`body ${focus && view === 'chart' ? 'focus' : ''}`}>
-        {showWatch && !(focus && view === 'chart') && (
+      <div className={`body ${focus && view === 'chart' ? 'focus' : ''} ${(view === 'ideas' || view === 'sectors') && ideasFilters ? 'watchfold' : ''}`}>
+        {view === 'newopp' && <aside className="watchpanel nofilterpanel" ref={setFilterHost} />}
+        {showWatch && view !== 'newopp' && !(focus && view === 'chart') && (
           <aside className="watchpanel">
             <div className="panelhead">
               <b>Watchlists</b>
+              <button className={`favbtn ${favOnly ? 'on' : ''}`} aria-pressed={favOnly} title={favOnly ? 'Showing favourites only: click to show every stock' : 'Show only your favourites (the starred stocks)'} onClick={toggleFavOnly}>{favOnly ? '★' : '☆'}</button>
+              <button className={`cmpbtn ${cmpMode ? 'on' : ''}`} title={cmpMode ? 'Stop comparing' : 'Tick 2 or 3 stocks below and compare which is the best to buy'} onClick={() => (cmpMode ? stopCmp() : setCmpMode(true))}>{cmpMode ? 'Cancel' : 'Compare'}</button>
               <button className="iconbtn sm" title="Close" onClick={() => setShowWatch(false)}><Icon name="close" size={16} /></button>
             </div>
             <WatchTabs lists={lists} active={activeList?.id ?? 0} onSelect={setListId} onChanged={reload} />
+            {cmpMode && (
+              <div className="cmpbar">
+                <span className="muted">{cmpSel.length < 2 ? `Tick 2 or 3 stocks (${cmpSel.length} chosen)` : `${cmpSel.length} chosen${cmpSel.length === 3 ? ' (the most)' : ''}`}</span>
+                <button className="primary" disabled={cmpSel.length < 2} onClick={() => setCmpOpen(true)}>{cmpOpen ? 'Showing' : 'Compare'} {cmpSel.length >= 2 ? cmpSel.length : ''}</button>
+              </div>
+            )}
             <div className={`searchbox ${addErr ? 'bad' : ''}`}>
               <Icon name="search" size={16} />
               <input
@@ -245,15 +290,25 @@ export default function App() {
             )}
             <ul className="watch">
               {matches.map((w) => (
-                <li key={w.symbol} className={w.symbol === selected && view === 'chart' ? 'sel' : ''} onClick={() => open(w.symbol)}>
+                <li key={w.symbol} draggable title="Drag to reorder"
+                  className={`${w.symbol === selected && view === 'chart' && !cmpMode ? 'sel' : cmpSel.includes(w.symbol) ? 'sel' : ''} ${dragSym === w.symbol ? 'dragging' : ''} ${overSym === w.symbol && dragSym && dragSym !== w.symbol ? (listItems.findIndex((i) => i.symbol === dragSym) < listItems.findIndex((i) => i.symbol === w.symbol) ? 'dropafter' : 'dropbefore') : ''}`}
+                  onDragStart={(e) => { setDragSym(w.symbol); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', w.symbol) }}
+                  onDragOver={(e) => { if (dragSym) { e.preventDefault(); setOverSym(w.symbol) } }}
+                  onDrop={(e) => { e.preventDefault(); dropOn(dragSym, w.symbol); setDragSym(''); setOverSym('') }}
+                  onDragEnd={() => { setDragSym(''); setOverSym('') }}
+                  onClick={() => (cmpMode ? toggleCmp(w.symbol) : open(w.symbol))}>
                   <div className="wl">
-                    <div><StockLogo symbol={w.symbol} /><b>{short(w.symbol)}</b> <span className="exch">NSE</span></div>
+                    <div>{cmpMode && <input type="checkbox" className="cmpcheck" aria-label={`Compare ${short(w.symbol)}`} checked={cmpSel.includes(w.symbol)} disabled={!cmpSel.includes(w.symbol) && cmpSel.length >= 3} title={!cmpSel.includes(w.symbol) && cmpSel.length >= 3 ? 'Three is the most: untick one first' : ''} onChange={() => toggleCmp(w.symbol)} onClick={(e) => e.stopPropagation()} />}<StockLogo symbol={w.symbol} /><b>{short(w.symbol)}</b> <span className="exch">NSE</span>
+                      <button className={`star ${favs.includes(w.symbol) ? 'on' : ''}`} aria-pressed={favs.includes(w.symbol)} title={favs.includes(w.symbol) ? 'Remove from favourites' : 'Add to favourites'} onClick={(e) => { e.stopPropagation(); toggleFav(w.symbol) }} draggable={false}>{favs.includes(w.symbol) ? '★' : '☆'}</button></div>
                     <div className="badges"><Badge s={sigs[w.symbol]?.swing} /><Badge s={sigs[w.symbol]?.long_term} long /></div>
                   </div>
                   <div className="wr"><Price q={quotes[w.symbol]} /></div>
                   <button className="x" title="Remove" onClick={(e) => { e.stopPropagation(); api.remove(w.symbol, activeList?.id).then(reload) }}>×</button>
                 </li>
               ))}
+              {favOnly && listItems.length > 0 && matches.length === 0 && !search.trim() && (
+                <li className="addrow" onClick={toggleFavOnly}>No favourites in this list yet. Hover a stock and click ☆, or click ★ above to show every stock.</li>
+              )}
               {matches.length === 0 && search.trim() && suggestions.length === 0 && (
                 <li className="addrow" onClick={() => addSymbol()}>
                   <Icon name="plus" size={16} /> {adding ? 'Adding…' : <>Add <b>{search.trim().toUpperCase()}</b> to watchlist</>}
@@ -263,15 +318,16 @@ export default function App() {
             <div className="foot">{liveFeed ? `Real-time prices via ${liveFeed}.` : 'Prices via Yahoo Finance, delayed ~15 min.'} Not financial advice.</div>
           </aside>
         )}
-        {showWatch && <WatchResizer />}
+        {(showWatch || view === 'newopp') && <WatchResizer folded={(view === 'ideas' || view === 'sectors') && ideasFilters} />}
 
         <main className="center">
-          {view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor?.symbol ?? ''} prefill={buyFor} onOpen={open} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
-            : view === 'ideas' ? <div className="scrollarea"><IdeasPage theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
+          {view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor ? `${buyFor.symbol}:${buyFor.at ?? ''}` : ''} prefill={buyFor} onOpen={open} onCheck={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
+            : view === 'ideas' ? <div className="scrollarea"><IdeasPage onFilters={setIdeasFilters} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'opps' ? <div className="scrollarea"><Opportunities onOpen={open} /></div>
-            : view === 'sectors' ? <div className="scrollarea"><Sectors /></div>
+            : view === 'sectors' ? <div className="scrollarea"><Sectors onFilters={setIdeasFilters} onOpen={open} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'alerts' ? <div className="scrollarea"><AlertsPage items={alerts.items} unread={alerts.unread} markRead={alerts.markRead} reload={alerts.reload} onOpen={open} /></div>
             : view === 'backtest' ? <div className="scrollarea"><BacktestPage theme={theme} /></div>
+            : view === 'newopp' ? <div className="scrollarea"><NewOpportunityPage filterHost={filterHost} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'help' ? <HelpPage topic={helpTopic} />
             : view === 'settings' ? <div className="scrollarea"><SettingsPage brokerMsg={brokerMsg} /></div>
             : !selected ? <div className="empty">Add a stock to your watchlist to begin.</div>
@@ -289,7 +345,7 @@ export default function App() {
                     </button>
                   )}
                   {!focus && !selected.startsWith('^') && (
-                    <button className="splitbtn buybtn" title="Record shares you bought of this stock" onClick={() => { setBuyFor({ symbol: selected, price: q?.price }); setView('portfolio') }}>+ Buy</button>
+                    <button className="splitbtn buybtn" title="Record shares you bought of this stock" onClick={() => setCheckFor({ symbol: selected, price: q?.price })}>+ Buy</button>
                   )}
                   {(!headOpen || focus) && <Price q={q} />}
                   <button className="arrowbtn" title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'} onClick={toggleHead}>{headOpen ? '▴' : '▾'}</button>
@@ -348,6 +404,16 @@ export default function App() {
           ))}
         </nav>}
       </div>
+
+      {cmpOpen && (
+        <ComparePopup symbols={cmpSel} theme={theme} marketOpen={marketOpen} cache={candleCache} onClose={() => setCmpOpen(false)} onRemove={toggleCmp}
+          onOpen={(s) => { stopCmp(); open(s) }} onBuy={(symbol, price) => { stopCmp(); setCheckFor({ symbol, price }) }} />
+      )}
+
+      {checkFor && (
+        <BuyCheck symbol={checkFor.symbol} onClose={() => setCheckFor(null)}
+          onProceed={() => { setBuyFor({ ...checkFor, at: Date.now() }); setCheckFor(null); setView('portfolio') }} />
+      )}
 
       {alerts.toast && (
         <div className="toast" onClick={() => { alerts.dismissToast(); setView('alerts') }}>

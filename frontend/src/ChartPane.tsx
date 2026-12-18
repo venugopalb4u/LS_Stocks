@@ -6,7 +6,7 @@ import { byId, defaultParams, loadExtras, MAX_PANES, saveExtras, type ExtraInd, 
 import { oiLevels, oiSummary, type OiLevel } from './oiLevels'
 import { RANGES, type Range } from './ranges'
 import StockChart, { type Overlays } from './StockChart'
-import type { Theme } from './theme'
+import { chartColors, type Theme } from './theme'
 import { fmt, short } from './util'
 import { avgRatio, fmtVol } from './volume'
 
@@ -39,6 +39,7 @@ interface Props {
   cache: MutableRefObject<Map<string, Candles>>
   defaultInterval: string
   startClean?: boolean // open with only the Clean chart filters; nothing changed here is remembered
+  line?: boolean // open as a line chart instead of candles
   compact?: boolean // split view: indicator controls tuck behind a "Tools" button
   warm?: boolean // pre-load the other timeframes in the background
   onClose?: () => void
@@ -46,14 +47,14 @@ interface Props {
 }
 
 /** One chart with its own timeframe, indicator switches and candle loading. */
-export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose, startClean, onHelp }: Props) {
+export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose, startClean, line, onHelp }: Props) {
   const layoutKey = compact ? 'ls-layout-2' : 'ls-layout' // the split chart keeps its own layout
   const [L] = useState(() => (startClean ? null : loadLayout(layoutKey)))
   const [saved, setSaved] = useState(false)
   // a main chart opens on daily candles over the last 6 months (the 1D and 6M buttons lit), whatever was saved; the second split chart (15m) keeps its own timeframe
   const opensOn6M = defaultInterval === '1d'
   const [interval, setIntervalSel] = useState(opensOn6M ? '1d' : L?.interval ?? defaultInterval)
-  const [chartType, setChartType] = useState<'candles' | 'line'>(L?.chartType ?? 'candles')
+  const [chartType, setChartType] = useState<'candles' | 'line'>(L?.chartType ?? (line ? 'line' : 'candles'))
   const [pivotType, setPivotType] = useState<PivotType | 'off'>(L?.pivotType ?? (startClean ? 'off' : 'fibonacci'))
   const [pivotRates, setPivotRates] = useState(L?.pivotRates ?? false)
   const [showLevels, setShowLevels] = useState(L?.showLevels ?? !startClean)
@@ -61,8 +62,9 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   const menuRef = useRef<HTMLDivElement>(null)
   const [picker, setPicker] = useState(false)
   // ▴/▾ collapses the whole control bar to just the timeframes, giving the chart more room
-  const [barOpen, setBarOpen] = useState(() => localStorage.getItem('ls-bar-open') !== '0')
-  const toggleBar = () => setBarOpen((o) => { localStorage.setItem('ls-bar-open', o ? '0' : '1'); return !o })
+  // the controls start minimised on every chart; open them with the arrow. A main chart remembers your choice, a popup chart always starts minimised
+  const [barOpen, setBarOpen] = useState(() => !startClean && localStorage.getItem('ls-bar-open2') === '1')
+  const toggleBar = () => setBarOpen((o) => { if (!startClean) localStorage.setItem('ls-bar-open2', o ? '0' : '1'); return !o })
   const [extras, setExtrasState] = useState<ExtraInd[]>(() => (startClean ? loadExtras().map((x) => ({ ...x, shown: false })) : L?.extras ?? loadExtras()))
   const setExtras = (fn: (cur: ExtraInd[]) => ExtraInd[]) => setExtrasState((cur) => { const n = fn(cur); if (!startClean) saveExtras(n); return n })
   const onExtras = {
@@ -189,13 +191,14 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   return (
     <div className="fillcol pane">
       <div className="toolbar">
-        <button className="arrowbtn" title={barOpen ? 'Hide the chart controls (more room for the chart)' : 'Show the chart controls'} onClick={toggleBar}>{barOpen ? '▴' : '▾'}</button>
+        <button className="arrowbtn" title={barOpen ? 'Minimise the chart controls (more room for the chart)' : 'Show the chart controls: timeframes, Candles / Line, Indicators, ƒx, Clean and Save'} onClick={toggleBar}>{barOpen ? '▴' : '▾'}</button>
         {onClose && <button className="iconbtn sm" title="Close this chart" onClick={onClose}>×</button>}
-        <div className="seg">
-          {INTERVALS.map((i) => <button key={i} className={i === interval ? 'on' : ''} onClick={() => { setIntervalSel(i); setRange(null) }}>{INTERVAL_LABEL[i]}</button>)}
-        </div>
+        {!barOpen && <span className="muted barsummary" title="Open the controls with the arrow to change these">{INTERVAL_LABEL[interval]} · {chartType === 'line' ? 'Line' : 'Candles'}</span>}
         {barOpen && (
           <>
+            <div className="seg">
+              {INTERVALS.map((i) => <button key={i} className={i === interval ? 'on' : ''} onClick={() => { setIntervalSel(i); setRange(null) }}>{INTERVAL_LABEL[i]}</button>)}
+            </div>
             <div className="seg">
               <button className={chartType === 'candles' ? 'on' : ''} onClick={() => setChartType('candles')}>Candles</button>
               <button className={chartType === 'line' ? 'on' : ''} onClick={() => setChartType('line')}>Line</button>
@@ -228,10 +231,17 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
                       </select>
                     )}
                   </div>
-                  <div className="grp"><b>Averages</b>
-                    {(['sma20', 'sma50', 'sma100', 'sma200', 'bb'] as const).map((k) => (
-                      <label key={k}><input type="checkbox" checked={!!overlays[k]} onChange={() => setOverlays({ ...overlays, [k]: !overlays[k] })} />{k === 'bb' ? 'Bollinger bands' : k.toUpperCase().replace('SMA', 'SMA ')}</label>
+                  <div className="grp"><b>Moving averages</b>
+                    <select className="zzsens" value={overlays.maType ?? 'sma'} title="Simple (SMA) weighs every day equally; exponential (EMA) reacts faster to recent prices. The colours stay the same."
+                      onChange={(e) => setOverlays({ ...overlays, maType: e.target.value as 'sma' | 'ema' })}>
+                      <option value="sma">SMA (simple)</option>
+                      <option value="ema">EMA (exponential)</option>
+                    </select>
+                    {([20, 50, 100, 200] as const).map((n) => (
+                      <label key={n}><input type="checkbox" checked={!!overlays[`sma${n}`]} onChange={() => setOverlays({ ...overlays, [`sma${n}`]: !overlays[`sma${n}`] })} />
+                        <i className="maswatch" style={{ background: chartColors(theme)[`sma${n}`] }} />{(overlays.maType ?? 'sma').toUpperCase()} {n}</label>
                     ))}
+                    <label><input type="checkbox" checked={!!overlays.bb} onChange={() => setOverlays({ ...overlays, bb: !overlays.bb })} />Bollinger bands</label>
                   </div>
                   <div className="grp"><b>Panels</b>
                     <label><input type="checkbox" checked={ind.showRsi} onChange={() => setInd({ showRsi: !ind.showRsi })} />RSI</label>
@@ -262,7 +272,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
       <div className="chartwrap">
         <div className="ohlc">
           <b>{short(symbol)}</b> · {INTERVAL_LABEL[interval]} · NSE
-          {last >= 0 && data && (
+          {last >= 0 && data && hover !== null && hover >= 0 && hover <= last && (
             <span className={ohlcCls}> &nbsp;O {fmt(data.open[bi])} &nbsp;H {fmt(data.high[bi])} &nbsp;L {fmt(data.low[bi])} &nbsp;C {fmt(data.close[bi])} &nbsp;{chg >= 0 ? '+' : ''}{fmt(chg)} ({chg >= 0 ? '+' : ''}{chgPct.toFixed(2)}%) &nbsp;Vol {fmtVol(data.volume[bi])}{avgRatio(data.volume, bi) !== null && ` (${avgRatio(data.volume, bi)!.toFixed(1)}× avg)`}</span>
           )}
           {!compact && pivotType !== 'off' && data?.pivots && (

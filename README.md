@@ -16,11 +16,13 @@ run-all.cmd
 
 Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd backend && .venv\Scripts\python -m pytest`.
 
-**Using the chart:** see the [Chart Guide](docs/CHART_GUIDE.md) for every chart feature, with steps and examples.
+**Using the chart:** see the [Chart Guide](docs/CHART_GUIDE.md) for every chart feature, with steps and examples. The same guide is in the app under **Help**.
+
+**Finding buys:** the **New opportunity** page scans the Nifty 200 in four tabs (pullback to a higher low, breakouts and retest, reversal watch, best ranked), with a pre-buy checklist and sell triggers on the Portfolio page. See section 19 of the guide.
 
 ## Status
 
-Done: watchlist, NSE history/quotes via yfinance (~15 min delayed), indicators (RSI, MACD, SMA/EMA, Bollinger, ATR, 4 pivot types), interactive charts, live prices over WebSocket, news (Google News RSS + word-list sentiment), events (earnings, dividends, splits), sector strength (Nifty sector indices), swing and long-term signal engines, ranked Opportunities table, Sectors heatmap.
+Done: New opportunity scanner (uptrend channel + HH/HL structure, retest of broken highs, volume quality, NSE delivery %, reward:risk, score, buy checklist, sell triggers), watchlist, NSE history/quotes via yfinance (~15 min delayed), indicators (RSI, MACD, SMA/EMA, Bollinger, ATR, 4 pivot types), interactive charts, live prices over WebSocket, news (Google News RSS + word-list sentiment), events (earnings, dividends, splits), sector strength (Nifty sector indices), swing and long-term signal engines, ranked Opportunities table, Sectors heatmap.
 
 Signals: each factor scores -1..+1, the weighted sum gives BUY/SELL/WATCH. Swing weights: trend 20, MACD 20, RSI 15, pivots 15, volume 10, news 10, sector 10 (BUY at +0.30, needs reward:risk 1.5+, held at WATCH when results are within 2 days). Long-term adds fundamentals (ROE, debt, growth, P/E), 200-day trend and dips; labels ACCUMULATE / HOLD / REDUCE. Weights live in `backend/app/signals.py` and should be tuned with the backtester.
 

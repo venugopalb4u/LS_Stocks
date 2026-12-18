@@ -25,6 +25,10 @@ Written for someone opening the app for the first time.
 15. [Live data: how fresh is it?](#16-live-data-how-fresh-is-it)
 16. [Troubleshooting](#17-troubleshooting)
 17. [Example: a 5-minute routine before a trade](#18-example-a-5-minute-routine-before-a-trade)
+18. [New opportunity page](#19-new-opportunity-page): tabs, filters, buy checklist, sell triggers
+19. [Compare stocks from the watchlist](#20-compare-stocks-from-the-watchlist)
+20. [Trade ideas filters](#21-trade-ideas-filters)
+21. [Sector performance and the stocks inside each sector](#22-sector-performance-and-the-stocks-inside-each-sector)
 
 ---
 
@@ -45,17 +49,17 @@ Written for someone opening the app for the first time.
 | Area | What it is |
 |---|---|
 | **Top bar** | Search, live NIFTY and BANKNIFTY, theme, broker button |
-| **Watchlist (left)** | Your lists (List 1, 2, 3, renamable). Click a stock to open it. Drag its right edge to resize |
+| **Watchlist (left)** | Your lists (List 1, 2, 3, renamable). Click a stock to open it. **Drag a stock** up or down to reorder the list. Hover a stock and click **☆** to make it a favourite (click **★** to remove it), and click the **☆ / ★** button beside **Compare** to show favourites only. **Compare** turns on checkboxes to compare 2 or 3 stocks. Drag its right edge to resize |
 | **Chart row** | `Chart` / `Overview` / `Option Chain` tabs, **Quick view**, **+ Buy**, price, **Option chain: On/Off**, **Split chart**, and the stock name with its logo |
-| **Chart toolbar** | `▴` collapse, timeframes, Candles/Line, **Indicators ▾**, **ƒx**, **Clean**, **Save** |
+| **Chart toolbar** | Minimised by default: just the `▾` arrow and a summary such as `1D · Candles`. Click `▾` to show the timeframes, Candles/Line, **Indicators ▾**, **ƒx**, **Clean** and **Save** |
 | **Chart** | Candles, volume, lines, and the RSI / MACD panels below |
 | **Period buttons (bottom)** | 1D, 5D, 1M, 3M, 6M, 1Y, 5Y |
 | **Drawing toolbar** | The small movable box on the chart's left edge |
-| **Rail (right)** | Watchlist, Chart, OI Analysis, Portfolio, Trade ideas, Ranking, Sectors, Alerts, Backtest, Settings |
+| **Rail (right)** | Watchlist, Chart, OI Analysis, Portfolio, Trade ideas, Ranking, Sectors, **New opportunity**, Alerts, Backtest, Settings, **Help** |
 
 📷 `02-screen-map.png`: the full screen with the areas above labelled.
 
-**Tip:** the `▴` at the left of the toolbar hides the whole control bar, leaving only the timeframes, so the chart gets more room. The same arrow next to the price hides the price/signal band.
+**Tip:** every chart opens with its controls **minimised**, so the chart gets the room. Click the `▾` arrow at the left of the toolbar to show the timeframes and the other buttons, and `▴` to minimise them again. The same goes for the **Indicators** pill inside the chart, which lists the RSI, MACD and extra-indicator rows. The main chart remembers whether you left the controls open; chart windows (popups, compare) always start minimised. The arrow next to the price hides the price/signal band.
 
 ---
 
@@ -95,9 +99,9 @@ All times are Indian time (IST).
 
 ## 4. Reading the chart
 
-**The legend line** (top left of the chart) shows the stock, timeframe and the **Open, High, Low, Close** of a candle, its change in rupees and percent, and its volume.
+**The legend line** (top left of the chart) shows the stock and timeframe. **Hover any candle or point** and the **Open, High, Low, Close**, the change in rupees and percent, and the volume appear beside the stock name, on one line.
 
-- **Hover any candle** and the legend switches to that candle, with its high, low, change and percent change. This works on every timeframe. Move off the chart to go back to the latest candle.
+- **Hover any candle** (or any point on a line chart) to see that bar's values in the legend. This works on every timeframe. Move off the chart and they disappear.
 - After the volume, `(2.1× avg)` means that candle traded 2.1 times its recent average volume.
 
 **Live price.** When your broker is connected, the last candle moves with every price tick (about every 2 seconds). A new candle opens on time, on the clock, without waiting for a refresh.
@@ -122,7 +126,7 @@ Click **Indicators ▾**. The number in brackets is how many things are switched
 | Big volume days | Thick bars where volume was unusually high |
 | OI support / resistance | Option-writer support and resistance levels |
 
-**Averages**: SMA 20, SMA 50, **SMA 100**, SMA 200 and Bollinger bands.
+**Moving averages**: choose **SMA** (simple) or **EMA** (exponential, reacts faster) in the drop-down, then tick the periods to show. The colours are fixed so you can tell them apart at a glance, and each tick box has a colour key: **20 blue, 50 green, 100 orange, 200 red** (the 200 line is thicker). Bollinger bands are listed under it.
 
 **Panels**: RSI, MACD, and Trade levels (swing entry / stop / target).
 
@@ -141,7 +145,7 @@ Click anywhere outside the menu to close it.
 A trend line fitted to the bars **on screen**, with an upper and a lower line around it.
 
 - Outer lines are thick, the middle line is thin and dotted.
-- It runs about two trading days past the last candle so you can read where support or resistance is heading.
+- It is **projected the next 50 candles** (dotted, on every timeframe) so you can see where the trend and its upper and lower levels are heading. The chart keeps room on the right for it.
 - **It follows the view.** Zoom, scroll, or switch to weekly and it is recalculated for the bars you now see.
 
 **How to use it:** price riding the lower line in an uptrend is a pullback entry area; price at the upper line is a place to be careful.
@@ -252,7 +256,7 @@ The small toolbar on the chart's left edge:
 
 ## 11. Your buys on the chart
 
-Record a purchase first: **Portfolio** page → fill *Stock, Quantity, Buy price, Buy date* → **Add buy**. (Or use **+ Buy** above any chart. This does not place an order with your broker.)
+Record a purchase first: **Portfolio** page → fill *Stock, Quantity, Buy price, Buy date* → **Add buy**. (Or use **+ Buy** above any chart; a buy checklist popup appears first, see section 19. This does not place an order with your broker.)
 
 On that stock's chart you then see:
 
@@ -262,6 +266,10 @@ On that stock's chart you then see:
 The line is kept on screen even when the price is far from it.
 
 From the Portfolio table, click **📈 Chart** to open the chart in a window with the clean filters.
+
+**Sell triggers.** The Portfolio page checks every stock you hold and shows a banner and a badge (**⚠ Book profit?** or **⛔ Trend broken**) when it is at the top of its channel, shows heavy red volume near the highs, has RSI above 70 turning down, or has closed below its last higher low. See [section 19](#19-new-opportunity-page).
+
+📷 `15-sell-triggers.png`: the Portfolio page with the sell-trigger banner and badges.
 
 📷 `08-buy-line.png`: the purple buy line with profit/loss.
 
@@ -348,10 +356,12 @@ Popups open on 1D and 6M like the main chart.
 | Drawings | automatically, **per stock** | browser |
 | RSI / MACD panel heights | automatically (never below 120 px) | browser |
 | Drawing toolbar position and open/closed | automatically | browser |
-| Toolbar collapsed (▴) and price band hidden | automatically | browser |
+| Chart controls open or minimised (main chart) and price band hidden | automatically | browser |
 | Option chain popup, OI panel and watchlist sizes | automatically | browser |
+| Watchlist order (per list), favourite stars and the favourites-only filter | automatically | browser |
 | Option chain On/Off and OI panel On/Off | automatically | browser |
 | Big-volume level and ZigZag sensitivity | automatically | browser |
+| New opportunity: tab, every filter, and the sort | automatically | browser |
 | Timeframe / period | never: always 1D + 6M | n/a |
 
 Because this is stored in the browser, a different browser or computer starts fresh.
@@ -382,6 +392,10 @@ Broker tokens expire daily: log in again each morning.
 | No OI lines | The stock may have no options, or the Upstox login is missing. The Indicators menu shows the reason |
 | A logo shows initials | No logo was found for that company. Put your own picture in `backend/data/logos/SYMBOL.png` |
 | Chart shows no data | The symbol may be wrong or not on Yahoo. Try the NSE symbol (for example `KEI`) |
+| New opportunity tab is empty | Filters are stacked. Loosen the strictest first: MACD *Turning up* to *Any*, Volume 2× to 1.5×, *Within* to 5%, or **Reset filters**. The tab counts show where stocks are |
+| Delivery % shows nothing | NSE's daily file could not be reached. It is retried every 15 minutes. The score and checklist work without it |
+| No sell triggers on Portfolio | None are active, or the first check is still loading. They refresh every 5 minutes |
+| A results date looks wrong | It comes from Yahoo and can be an estimate. Check the company's announcement |
 
 ---
 
@@ -397,5 +411,192 @@ Broker tokens expire daily: log in again each morning.
 8. **Zoom in:** click **1D** (bottom row) to see today's candles and pick an exact entry. Draw a horizontal line at your stop.
 9. **If you hold it:** check the purple buy line: how far are you from your average price, and is the price above your stop?
 10. Press **Quick view** to look at the final picture without distractions.
+11. **Finding the stock in the first place:** open **New opportunity**, pick **Best ranked** or **Pullback to a higher low**, and view the chart of a candidate.
+12. **Before buying:** click **Buy…** and read the checklist (volume quality, delivery %, reward against risk, results date). Proceed only if you agree.
+13. **After buying:** watch the Portfolio page for **sell triggers**, and book profit at the top of the channel or on heavy red volume.
 
 *Always treat the app's signals and levels as a guide, not financial advice.*
+
+
+---
+
+## 19. New opportunity page
+
+Open **New opportunity** in the right-hand menu. It scans the **Nifty 200** (plus anything on your watchlists) for stocks to **buy**. The page has four **tabs**, so each view stays light:
+
+| Tab | What it shows |
+|---|---|
+| **Pullback to a higher low** | Stocks in a real uptrend that dipped back to a higher low near the bottom of their channel. The usual best place to buy |
+| **Breakouts & retest** | Uptrend stocks breaking above a recent high, or (the safer entry) coming back to **retest the higher high they broke** |
+| **Reversal watch** | Stocks still below their highs: near a lower low, near a lower high, or breaking out of a downtrend. A watch list. Wait for a higher low to form above the low before buying |
+| **Best ranked** | Every uptrend setup in one list, sorted by **score** |
+
+The number on each tab is how many stocks match your filters (before news and results are checked).
+
+**What "uptrend" means here.** Two things must both be true: the **channel slopes up** (a straight line through the last six months of closes, with a band 2 standard deviations either side) **and** the last swings were a **higher high (HH) then a higher low (HL)**, the same ZigZag labels you see on the chart. Switch **Uptrend only** off to see every stock.
+
+📷 `12-new-opp-tabs.png`: the four tabs with their counts and a few rows.
+
+**Filters** sit in the left panel, which shows them in place of the watchlist while you are on this page. They change with the tab. From the top down:
+
+| # | Filter | What it means |
+|---|---|---|
+| 1 | **Uptrend only** and **Trend**: price *Above / Below / Any* the **50 / 100 / 200-day** average | The trend tests. 50 reacts fastest, 100 is the medium-term line, 200 the long-term trend |
+| 2 | The tab's own setup | *Pullback*: **coming down from a higher high (HH → HL)**. *Breakouts*: **Retest of broken HH** or **Breakout above HH**. *Reversal watch*: **Lower low / Lower high / Downtrend breakout**. *Best ranked*: **Score at least** |
+| 3 | **Volume**: *Buy side / Sell side / Both*, at least 1.5× to 3× | A day that traded that many times its 20-day average volume. **Buy side** counts only green days (close above open), **Sell side** only red days. The switch turns the test off |
+| 4 | **RSI** level and **MACD** | RSI zone with a *Rising* switch (higher than 3 days ago). MACD: Any, above its signal line, turning up (above the signal line or a rising histogram) or below it |
+| 5 | **Days**: 5 / 10 / 20 | How far back to look for the heavy-volume day and for a breakout |
+| 6 | **Within** 1 / 2 / 3 / 5 / 8 / 10 % or *Any* | How close the price must be to the swing level (pullbacks) |
+| 7 | **Place in channel** | Where the price sits between the lower line (0%) and the upper line (100%): bottom 25%, bottom 45% or under 70% |
+| 8 | **Hide extended** | Breakouts and Best ranked: leave out stocks in the top 10% of the channel. Chasing them has the least room left |
+| 9 | **Reward : risk** | At least 1.5:1, 2:1 or 3:1 (see below) |
+| 10 | **Delivery %** | NSE's share of the day's traded shares actually taken home: 40%, 50% or 60% and up |
+| 11 | **Positive news confirms** | Keeps only stocks with a positive headline about results, orders, an upgrade, a dividend or an expansion, and no clearly bad headline |
+| 12 | **Skip results soon** | Leaves out stocks reporting results within 7 or 14 days |
+| 13 | **Market cap** and **Sector** | Chips with the number of matches for each |
+
+📷 `13-new-opp-filters.png`: the left filter panel on the Pullback tab.
+
+### Retest of a broken higher high
+
+A **higher high (HH)** is a swing top above the previous top. When price closes above it, runs at least 3% past it, and never closes 3% back under it, the level turns from a ceiling into a floor. When price falls back to that level (from 1.5% under to 4% over) it is a **retest**. Buyers who missed the breakout get a second, safer chance: the **stop goes just under the broken level**, so the risk is small. The row shows the level, how many days ago it broke, how far the stock ran, and how far above the level it is now.
+
+### Volume quality (smart money)
+
+Big buyers leave footprints. Look for:
+1. A **green** day on **2 to 3× the usual volume** (the *Volume* filter).
+2. The spike **at the swing low**, not in the middle of nowhere. The row shows **✓ strong, at the low**.
+3. The candle **closed in the upper half** of its range: buyers held the move.
+4. **Volume dried up on the way down** to the low (quiet selling) and expanded on the bounce.
+5. A high **delivery %** (50% or more): investors took the shares home. A spike with low delivery is mostly day traders.
+
+*Delivery % comes from NSE's public daily file. Candle colour is only a proxy for buy and sell volume; the exchange does not publish who bought.*
+
+### Reward against risk, stop and target
+
+Each row shows a **stop** (just under the nearest support: the last swing low, or the broken level for a breakout or retest), a **target** (the upper channel line or the last swing high, whichever is higher) and the **ratio**. **2:1** means you stand to make twice what you risk. The ratio is capped at 10. Click **View chart** to see the stop and target drawn.
+
+### Score
+
+A 0 to 100 total of what lines up: uptrend 20, place in the channel 15, volume quality 30, RSI 10, MACD 10, reward against risk 10, delivery % 5. Above 65 is strong, 45 to 65 is middling. It ranks; it does not predict.
+
+### The buy checklist (popup)
+
+Click **Buy…** on a row, **+ Buy** above any chart, or **Buy more** in the Portfolio. Before the buy form opens, a popup shows the checklist, each line ✓ good, ! warning or ✕ bad, with a plain-language reason: uptrend structure, place in the channel, heavy buying volume, heavy selling volume, quality of the volume, delivery %, RSI, MACD, reward against risk, results date, and any sell trigger already active. The top line is the verdict: **Setup lines up**, **Wait or buy small**, or **Not a good buy now**. You decide: **Proceed** continues to the form, **Cancel** closes it. Nothing is ordered with your broker.
+
+📷 `14-buy-checklist.png`: the buy checklist popup.
+
+### Sell triggers (profit booking alerts)
+
+On the **Portfolio** page, every stock you hold is checked. A banner at the top and a badge on the stock list the reasons to think about selling:
+
+- **⚠ At the top of its channel** (90% or more): a good place to book part of the profit.
+- **⚠ Heavy selling** near the highs: a red day on 2× the usual volume in the last 2 days.
+- **⚠ RSI above 70 and turning down.**
+- **⛔ Closed below the last higher low**: the uptrend structure is broken. Exit or tighten the stop.
+
+The same triggers show as a small chip under **Channel** on New opportunity rows, and in the buy checklist.
+
+### Results dates
+
+Buying just before results is a coin flip. Rows show **📅 Results in N days** when results are due within 14 days, and the checklist flags them. The date comes from Yahoo and may be an estimate.
+
+**Reading a row:** price and today's change; which averages the price is above, and ▲ uptrend; the setup level (price, distance, how long ago); the **channel bar** with the percent up the channel; the heaviest volume day and delivery %; RSI and MACD; risk : reward with stop and target; the score; the latest **news**; and the **Buy…**, **View chart** and **Add to watchlist** buttons.
+
+**Steps**
+1. Open **New opportunity** and wait for the first scan (about 20 seconds).
+2. Pick a tab. Start with **Best ranked** or **Pullback to a higher low**.
+3. If the list is empty, loosen the strictest filter first. MACD *Turning up* and *Volume 2×* remove the most. Try *Any* for MACD or 1.5× volume.
+4. Click **View chart** to check that the higher low looks like real support, with a big green volume bar near it.
+5. Click **Buy…**, read the checklist, and proceed only if you agree.
+6. After buying, watch the **Portfolio** page for sell triggers.
+
+*A screen, not advice. News is matched by company name and its tone comes from a simple word count, so an odd headline can slip in: read the headline before relying on it. Open the Overview tab before you invest.*
+
+---
+
+## 20. Compare stocks from the watchlist
+
+Not sure which of two or three stocks to buy? Put them side by side.
+
+**Steps**
+1. In the watchlist (left panel) click **Compare** in the header. Checkboxes appear beside each stock, and a bar shows how many you have chosen.
+2. Tick **2 or 3** stocks (three is the most). Clicking a row ticks it instead of opening it.
+3. Click **Compare** in the bar. A window opens.
+4. Read the window from the top down:
+   - **The pick:** a banner names the **best to buy** and why (for example the highest score, the best reward against risk, the cheapest place in its channel, the strongest buying volume, the highest delivery %). It also lists any failed checks to watch out for. If none of them looks good, it says so and names the closest.
+   - **Charts side by side:** a line chart of each stock over the last 6 months, with its price and verdict above. The best stock has a green border and a ★.
+   - **The table below:** one column per stock. The winning cell of each row is highlighted.
+5. Click **Buy…** under a stock to see its buy checklist, or **Open chart** to open it in the main chart. **Cancel** in the watchlist header leaves compare mode.
+6. **Move** the window by dragging its title bar and **resize** it from the bottom-right corner. It remembers its place and size. The charts grow with the window.
+7. **Change the stocks while the window is open.** It does not block the page, so the watchlist stays usable. Click **×** at the top-right of a stock's column (or untick it in the watchlist) to remove it, then tick another stock in the watchlist and it appears. The comparison and the pick update at once. With only one stock left the window waits for you to tick another. Close it with **×** at the top or **Esc**; your ticks stay, and **Compare** in the watchlist bar reopens it.
+
+📷 `16-compare.png`: the compare window with two or three stocks.
+
+**What the table compares**
+
+| Row | Better means |
+|---|---|
+| Verdict | *Setup lines up* beats *Wait or buy small* beats *Not a good buy now* |
+| Score | Higher |
+| Uptrend | Rising channel with a higher high then a higher low |
+| Place in channel | Lower: more room to rise before the upper line |
+| Reward : risk | Higher, with the stop and target shown |
+| Heaviest buying (10 days) | Higher: a bigger green volume spike, and whether it was at the swing low |
+| Heaviest selling (10 days) | Lower |
+| Delivery % | Higher: investors, not day traders |
+| RSI, MACD | Shown for information |
+| Return 1M, 3M, 6M | Shown for information |
+| Results | A date within 14 days is shown in red |
+| Sell triggers | How many are active |
+| Checklist | Counts of ✓, ! and ✕, and the names of the failed checks |
+
+The pick is made by verdict first, then score, so a stock with a failed checklist does not win over one that lines up. Use it to narrow the choice, then read the failed checks and look at the chart. *Not advice.*
+
+---
+
+## 21. Trade ideas filters
+
+The **Trade ideas** page lists swing setups (Buy, Sell / avoid, Watch) found by scanning about 70 liquid NSE stocks. Click **☰ Filters** at the right of the Buy / Sell / Watch tabs to open the **Filters window**, and narrow the list by where each stock sits on its swings.
+
+The window **floats over the list**: drag its title bar to move it, drag the bottom-right corner to resize it, **×** or **Esc** closes it. It does not block the page, so the cards and the tab counts update as you click. While it is open the **watchlist folds to the left** to give the cards more room; drag the blue strip at its edge to the right to pull the watchlist back out. It returns to its normal width when you close the window. A row of small tags under the Filters button lists what is active, with **Clear filters**. Filters are remembered in the browser.
+
+**The filters, from the top**
+
+| # | Filter | What it means |
+|---|---|---|
+| 1 | **Setup**: *Any / Pullback / At HH / At HL*, with **Within** 1 to 10% | Uses the chart's ZigZag labels. **At HH**: the price is within that % of the last **higher high**, so near its highs (or just through it). **At HL**: the price is within that % above the last **higher low**, where buyers stepped in before. **Pullback**: the stock is in an uptrend structure (HH then HL) and has dipped back more than that % under the higher high but is still more than that % above the higher low: part-way down, not yet at support. The number beside each chip is how many ideas in the tab match it |
+| 2 | **Uptrend only**, **Trend** *above / below* the **50 / 100 / 200-day** | A rising six-month channel with HH then HL; and the moving-average test |
+| 3 | **Volume**: *Buy side / Sell side / Both*, at least 1.5× to 3×, in the last 5 / 10 / 20 days | A day that traded that many times its 20-day average. Buy side counts only green days |
+| 4 | **RSI** level and **MACD** | RSI zone with a *Rising* switch; MACD above its signal, turning up, or below |
+| 5 | **Place in channel** | Bottom 25%, 45% or under 70% of the six-month channel |
+| 6 | **Reward : risk** | The idea's own ratio, at least 1.5:1, 2:1 or 3:1 |
+| 7 | **Delivery %** | NSE's delivered share of the last day's volume, 40% and up |
+| 8 | **Market cap** and **Sector** | Moved here from the page, with the number of matches for each |
+
+Each card also shows tags for what it matches (for example `▲ uptrend`, `at HL (1.2% above)`, `pullback (5.1% under HH)`). Filters that need swing data leave out an idea that has none. The Buy / Sell / Watch tab you are on decides which ideas are filtered, and the tab counts follow the filters.
+
+**Compare ideas.** Click **Compare** beside **☰ Filters**. Checkboxes appear on the cards (clicking a card ticks it). Tick 2 or 3, then click **Compare** in the bar to open the same compare window as the watchlist (section 20): line charts side by side, the table below and the pick for the best to buy. It stays open while you change the stocks: click **×** on a column to remove one, then tick another card. Ticks stay when you switch between the Buy, Sell and Watch tabs. **Cancel compare** clears them.
+
+📷 `17-ideas-filters.png`: the Trade ideas page with the floating Filters window.
+
+*Not advice: a setup shows where a stock sits, not that it will rise. Check the chart and use the buy checklist before buying.*
+
+---
+
+## 22. Sector performance and the stocks inside each sector
+
+Open **Sectors** in the right-hand menu. Each tile is a Nifty sector index (Pharma, Metal, PSU, Infra, Energy, FMCG, Bank, Realty, Auto, IT) with its 1-week move, how that compares with the Nifty 50, and its 1-month and 3-month moves. Green is up, red is down; the deeper the colour the bigger the move.
+
+**See the stocks inside a sector**
+1. **Click a tile.** It gets a blue outline and a list opens **below** the tiles.
+2. The list shows every stock in that sector's Nifty index, **sorted by today's change, highest gain first**, with the price, the rupee change and the percent change. The header counts how many are up and how many are down.
+3. Click a row (or **View chart**) to see its chart in a movable window. **Open full chart** goes to the main chart.
+4. Click another tile to switch sector, or click the same tile again to close the list.
+5. **Filter the stocks.** Click **☰ Filters** at the top right. The same floating Filters window as Trade ideas (section 21) opens, and it is applied to the stocks of the sector you picked: **setup** (pullback, at HH, at HL), uptrend, trend against the 50 / 100 / 200-day, volume, RSI / MACD, place in channel, reward : risk and delivery %. The list updates as you click, and the header shows `n of m stocks`. Each row also shows tags such as `▲ uptrend` or `at HL (1.2% above)`. While the window is open the watchlist folds to the left; drag the blue strip to pull it back. The Sectors page remembers its own filters, separate from Trade ideas. Market cap and sector chips are not shown here, because the sector is already chosen.
+
+The list refreshes every 20 seconds. Prices are real-time when a broker is connected (Settings), otherwise about 15 minutes delayed. The stocks are the **constituents of each NSE sector index**, fetched from NSE once a day (the last copy is kept in `backend/data/sector_members.json` in case NSE cannot be reached). A stock with no quote is shown with dashes at the bottom.
+
+**How to use it:** find the sector that is leading (a green tile with a good "vs Nifty"), click it, and look at which stocks lead or lag. A leader in a leading sector is a stronger candidate than a stock going up alone; a stock that lags its sector may be catching up or may be weak. Then check it with **New opportunity** or **Trade ideas**.
+
+📷 `18-sector-stocks.png`: a sector tile selected with its stock list below.

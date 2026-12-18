@@ -21,7 +21,7 @@ export function IndLegend({ ind, rsiNow, macdNow, onToggle, onOpen, extras, onTo
   onToggle: (w: Which) => void; onOpen: (p: OpenPop) => void
   extras: ExtraRow[]; onToggleExtra: (id: string) => void; onRemoveExtra: (id: string) => void
 }) {
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(true) // minimised until the user opens it
   const row = (which: string, shown: boolean, name: string, values: string, toggle: () => void, remove?: () => void) => {
     const tag = which.startsWith('x:') ? name : which.toUpperCase()
     return (

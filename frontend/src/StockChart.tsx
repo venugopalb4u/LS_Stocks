@@ -23,7 +23,7 @@ import type { Candles, PivotType, Quote } from './api'
 import { IndLegend, IndPopover, type OpenPop } from './IndicatorUi'
 import { macdSeries, rsiSeries, type IndSettings } from './indicatorCalc'
 import { byId, type ExtraInd, type IndDef, type Out, type Params } from './indicatorLib'
-import { autoPeriod, futureTimes, periods, pivotLevels, TWO_DAYS_BARS } from './pivots'
+import { autoPeriod, futureTimes, periods, pivotLevels } from './pivots'
 import { chartColors, type Theme } from './theme'
 
 /** Something the user drew: a box, a horizontal line (p0 only) or a trend line. Time and price are absolute, so it stays put when you zoom, scroll or change timeframe. */
@@ -33,6 +33,7 @@ export interface Overlays {
   sma20: boolean
   sma50: boolean
   sma100?: boolean
+  maType?: 'sma' | 'ema' // which kind of moving average the 20 / 50 / 100 / 200 switches draw (default simple)
   sma200: boolean
   bb: boolean
   trend: boolean
@@ -87,6 +88,9 @@ function buyTitle(qty: number, avg: number, price: number) {
 
 /** An indicator panel opens at least this tall (px), so it can be read without dragging it bigger. */
 const MIN_PANE = 120
+
+/** How many candles ahead the trend channel is projected. */
+const TREND_AHEAD = 50
 
 const LIVE_STEP: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '2h': 7200, '4h': 14400 }
 
@@ -214,13 +218,12 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     vol.setData(t.map((time, i) => ({ time, value: data.volume[i], color: (data.close[i] >= data.open[i] ? '#26a69a' : '#ef5350') + (spikeAt.has(i) ? '' : '40') })))
 
     const addLine = (vals: (number | null)[], color: string, width: 1 | 2 = 1, style = LineStyle.Solid) => {
-      const s = chart.addSeries(LineSeries, { color, lineWidth: width, lineStyle: style, lastValueVisible: false, priceLineVisible: false })
+      const s = chart.addSeries(LineSeries, { color, lineWidth: width, lineStyle: style, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false })
       s.setData(line(data.time, vals))
     }
-    if (overlays.sma20) addLine(ind.sma20, pal.sma20)
-    if (overlays.sma50) addLine(ind.sma50, pal.sma50)
-    if (overlays.sma100) addLine(ind.sma100, pal.sma100)
-    if (overlays.sma200) addLine(ind.sma200, pal.sma200, 2)
+    // moving averages: blue 20, green 50, orange 100, red 200 (simple or exponential)
+    const kind = overlays.maType ?? 'sma'
+    for (const n of [20, 50, 100, 200] as const) if (overlays[`sma${n}`]) addLine(ind[`${kind}${n}`], pal[`sma${n}`], n === 200 ? 2 : 1)
     if (overlays.bb) {
       addLine(ind.bb_upper, '#9aa5b1', 1, LineStyle.Dashed)
       addLine(ind.bb_lower, '#9aa5b1', 1, LineStyle.Dashed)
@@ -249,8 +252,8 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     const span = windowSecs[data.interval] ?? 60 * DAY
     const from = n ? t.findIndex((x) => x >= t[n - 1] - span) : 0
 
-    // the trend line and channel run ~2 trading days past the last bar, so support/resistance can be read ahead
-    const ext = overlays.trend ? (TWO_DAYS_BARS[data.interval] ?? 2) : 0
+    // the trend line and channel are projected the next 50 candles on every timeframe, so the direction and levels can be read ahead
+    const ext = overlays.trend ? TREND_AHEAD : 0
     const stepSecs = n > 1 ? t[n - 1] - t[n - 2] : 86400
     const future = ext ? futureTimes(t[n - 1], stepSecs, ext, data.interval) : []
 
@@ -482,8 +485,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     const applyDefault = () => {
       if (picked && n > 1) {
         const a = rangeStart(t, picked)
-        // keep the empty space for the trend projection small, or a short period would be mostly blank
-        const pad = Math.min(ext, Math.ceil((n - a) * 0.08)) + 2
+        const pad = ext + 2 // leave room on the right for the projected trend
         chart.timeScale().setVisibleLogicalRange({ from: a - 0.5, to: n - 1 + pad })
       } else if (n > 20 && from > 0) chart.timeScale().setVisibleLogicalRange({ from: Math.max(from - 1, 0), to: n + ext + (pivotRates && pivotType !== 'off' ? 9 : 3) })
       else chart.timeScale().fitContent()

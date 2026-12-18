@@ -248,6 +248,14 @@ def stock_sector(symbol: str):
     return sectors.stock_vs_sector(symbol.upper())
 
 
+@app.get("/api/sector-stocks")
+def sector_stocks(index: str = Query(...)):
+    """The stocks in one sector index with today's change, best first."""
+    if index not in sectors.SECTORS:
+        raise HTTPException(404, "Unknown sector")
+    return sectors.sector_stocks(index)
+
+
 @app.get("/api/sectors")
 def sector_overview():
     return sectors.overview()
@@ -284,7 +292,39 @@ def trade_ideas():
     """Swing ideas over a universe of liquid stocks, as Entry / Stop-loss / Target cards. Each card says if it is already in the watchlist."""
     with Session(engine) as db:
         mine = {w.symbol for w in db.query(WatchItem).all()}
-    return [{**c, "in_watchlist": c["symbol"] in mine} for c in ideas_mod.scan()]
+    from . import newopps
+    return [{**c, "swing": newopps.swing_view(c["symbol"]), "in_watchlist": c["symbol"] in mine} for c in ideas_mod.scan()]
+
+
+@app.get("/api/new-opportunities")
+def new_opportunities():
+    """Per-stock measurements (trend, swing levels, volume, RSI, MACD) for the New opportunity page, which filters them."""
+    from . import newopps
+    with Session(engine) as db:
+        mine = {w.symbol for w in db.query(WatchItem).all()}
+    return [{**r, "in_watchlist": r["symbol"] in mine} for r in newopps.scan(sorted(mine))]
+
+
+@app.get("/api/new-opportunities/news")
+def new_opportunities_news(symbols: str = Query("")):
+    """Recent headlines and their tone for up to 60 of the listed stocks (comma separated)."""
+    from . import newopps
+    syms = [s.strip().upper() for s in symbols.split(",") if s.strip()]
+    return newopps.news_check(syms)
+
+
+@app.get("/api/new-opportunities/results")
+def new_opportunities_results(symbols: str = Query("")):
+    """Next results date for up to 60 of the listed stocks (comma separated), so the page can warn before a buy."""
+    from . import newopps
+    return newopps.results_dates([s.strip().upper() for s in symbols.split(",") if s.strip()])
+
+
+@app.get("/api/analysis")
+def stock_analysis(symbols: str = Query("")):
+    """The buy checklist, verdict and sell triggers for up to 40 stocks (comma separated). Used by the buy popup and the Portfolio alerts."""
+    from . import newopps
+    return newopps.analyse([s.strip().upper() for s in symbols.split(",") if s.strip()])
 
 
 # ---------- alerts ----------
