@@ -68,6 +68,16 @@ export default function App() {
   const [lists, setLists] = useState<WatchList[]>([])
   const [buyFor, setBuyFor] = useState<BuyPrefill | null>(null) // stock to prefill on the Portfolio page
   const [checkFor, setCheckFor] = useState<BuyPrefill | null>(null) // stock whose pre-buy checklist is open
+  // on a phone (a narrow screen) the right-hand rail becomes a bottom bar the thumb can reach, with the rest behind "More"
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches)
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 760px)')
+    const on = () => setMobile(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [mFilters, setMFilters] = useState(false) // New opportunity filters as a sheet (phone)
   const [ideasFilters, setIdeasFilters] = useState(false) // a filter window (Trade ideas or Sectors) is open: the watchlist folds to the left to give the list room
   const [cmpMode, setCmpMode] = useState(false) // watchlist checkboxes are on: pick 2 or 3 stocks to compare
   const [cmpSel, setCmpSel] = useState<string[]>([])
@@ -85,7 +95,7 @@ export default function App() {
   const [helpTopic, setHelpTopic] = useState('') // section of the guide to open
   const openHelp = (topic = '') => { setHelpTopic(topic); setView('help') }
   const [tab, setTab] = useState<Tab>('chart')
-  const [showWatch, setShowWatch] = useState(true)
+  const [showWatch, setShowWatch] = useState(() => !window.matchMedia('(max-width: 760px)').matches)
   const [sigs, setSigs] = useState<Record<string, OppRow>>({})
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [anErr, setAnErr] = useState('')
@@ -95,7 +105,7 @@ export default function App() {
   // floating option chain over the chart: on by default, and the on/off switch is remembered
   const [showOi, setShowOiState] = useState(() => localStorage.getItem('ls-oi-on') === '1') // OI analysis under the chart
   const setShowOi = (v: boolean) => { localStorage.setItem('ls-oi-on', v ? '1' : '0'); setShowOiState(v) }
-  const [chainPop, setChainPopState] = useState(() => localStorage.getItem('ls-chain-on') !== '0')
+  const [chainPop, setChainPopState] = useState(() => localStorage.getItem('ls-chain-on') ? localStorage.getItem('ls-chain-on') !== '0' : window.innerWidth > 760)
   const setChainPop = (v: boolean) => { localStorage.setItem('ls-chain-on', v ? '1' : '0'); setChainPopState(v) }
   // Quick view: only the chart with its RSI / MACD panels; watchlist, side menu, drawing tools and extras are hidden (Esc leaves it)
   const [focus, setFocus] = useState(false)
@@ -199,7 +209,8 @@ export default function App() {
     } catch (ex) { setAddErr((ex as Error).message) } finally { setAdding(false) }
   }
 
-  const open = (sym: string) => { setSelected(sym); setView('chart') }
+  const open = (sym: string) => { setSelected(sym); setView('chart'); if (mobile) setShowWatch(false) } // on a phone the watchlist closes once a stock is picked
+  useEffect(() => { setMoreOpen(false); setMFilters(false) }, [view])
   const q = quotes[selected]
   const name = items.find((i) => i.symbol === selected)?.name
   const sw = analysis?.swing
@@ -242,7 +253,7 @@ export default function App() {
       </header>
 
       <div className={`body ${focus && view === 'chart' ? 'focus' : ''} ${(view === 'ideas' || view === 'sectors') && ideasFilters ? 'watchfold' : ''}`}>
-        {view === 'newopp' && <aside className="watchpanel nofilterpanel" ref={setFilterHost} />}
+        {view === 'newopp' && <aside className={`watchpanel nofilterpanel ${mFilters ? 'open' : ''}`} ref={setFilterHost} />}
         {showWatch && view !== 'newopp' && !(focus && view === 'chart') && (
           <aside className="watchpanel">
             <div className="panelhead">
@@ -395,7 +406,7 @@ export default function App() {
             )}
         </main>
 
-        {!(focus && view === 'chart') && <nav className="rail">
+        {!(focus && view === 'chart') && !mobile && <nav className="rail">
           {rail.map((r) => (
             <button key={r.id} className={r.on ? 'on' : ''} onClick={r.go} title={r.label}>
               <span className="ico"><Icon name={r.icon} />{!!r.badge && <span className="redot" />}</span>
@@ -404,6 +415,34 @@ export default function App() {
           ))}
         </nav>}
       </div>
+
+      {mobile && !(focus && view === 'chart') && (
+        <>
+          {view === 'newopp' && <button className="mfab" onClick={() => setMFilters(!mFilters)}>{mFilters ? '✓ Show the list' : '☰ Filters'}</button>}
+          {moreOpen && (
+            <div className="moreback" onPointerDown={(e) => { if (e.target === e.currentTarget) setMoreOpen(false) }}>
+              <div className="moresheet" role="menu">
+                {rail.filter((r) => !['watch', 'chart', 'ideas', 'portfolio'].includes(r.id)).map((r) => (
+                  <button key={r.id} role="menuitem" className={r.on ? 'on' : ''} onClick={() => { setMoreOpen(false); setShowWatch(false); r.go() }}>
+                    <span className="ico"><Icon name={r.icon} size={24} />{!!r.badge && <span className="redot" />}</span>
+                    <span>{r.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <nav className="bottomnav" aria-label="Main">
+            {rail.filter((r) => ['watch', 'chart', 'ideas', 'portfolio'].includes(r.id)).map((r) => (
+              <button key={r.id} className={r.on ? 'on' : ''} onClick={() => { setMoreOpen(false); if (r.id !== 'watch') setShowWatch(false); r.go() }}>
+                <span className="ico"><Icon name={r.icon} size={24} /></span><span>{r.id === 'ideas' ? 'Ideas' : r.label}</span>
+              </button>
+            ))}
+            <button className={moreOpen || ['newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
+              <span className="ico"><Icon name="more" size={24} />{rail.some((r) => r.badge) && <span className="redot" />}</span><span>More</span>
+            </button>
+          </nav>
+        </>
+      )}
 
       {cmpOpen && (
         <ComparePopup symbols={cmpSel} theme={theme} marketOpen={marketOpen} cache={candleCache} onClose={() => setCmpOpen(false)} onRemove={toggleCmp}

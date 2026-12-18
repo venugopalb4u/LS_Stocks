@@ -33,7 +33,8 @@ app.include_router(portfolio_router)
 app.include_router(logo_router)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5191", "http://127.0.0.1:5191"],
+    # the last two are the Android app (Capacitor serves its page from http://localhost)
+    allow_origins=["http://localhost:5191", "http://127.0.0.1:5191", "http://localhost", "capacitor://localhost"],
     allow_methods=["*"],
     allow_headers=["*"],
 )

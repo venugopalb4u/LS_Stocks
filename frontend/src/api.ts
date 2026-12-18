@@ -1,3 +1,5 @@
+import { apiUrl } from './server'
+
 export interface Quote {
   symbol: string
   ok: boolean
@@ -49,7 +51,7 @@ export interface Candles {
 }
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init)
+  const r = await fetch(apiUrl(url), init)
   if (!r.ok) {
     let msg = `Request failed (${r.status})`
     try {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type BrokersInfo } from './api'
+import { apiUrl } from './server'
 
 /** Top-right broker button: shows the broker in use and lets you switch, log in or open setup. */
 export default function BrokerMenu({ onSettings, refreshKey }: { onSettings: () => void; refreshKey: string }) {
@@ -43,7 +44,7 @@ export default function BrokerMenu({ onSettings, refreshKey }: { onSettings: () 
                   ? <span className="up">In use</span>
                   : <button onClick={() => use(b.name)}>Use</button>
               ) : b.configured ? (
-                <a className="btn" href={`/api/brokers/${b.name}/login`}>Log in</a>
+                <a className="btn" href={apiUrl(`/api/brokers/${b.name}/login`)}>Log in</a>
               ) : (
                 <button onClick={() => { setOpen(false); onSettings() }}>Set up</button>
               )}

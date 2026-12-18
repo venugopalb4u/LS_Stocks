@@ -8,3 +8,6 @@ frontend/dist/
 
 backend/.env
 backend/data/
+
+frontend/android/
+frontend/.gradle/

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { clearServer, getServer, isApp, apiUrl } from './server'
 import { api, FieldErrors, type AlertSettings, type SettingsPayload, type BrokersInfo } from './api'
 
 function Field({ label, err, hint, children }: { label: string; err?: string; hint?: string; children: React.ReactNode }) {
@@ -47,6 +48,13 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
   return (
     <div className="page settings">
       <h2>Settings</h2>
+      {isApp() && (
+        <div className="card">
+          <b>Server</b>
+          <div className="muted">This app is connected to <b>{getServer()}</b>.</div>
+          <button onClick={() => { clearServer(); location.reload() }}>Change server address</button>
+        </div>
+      )}
 
       <section className="box">
         <h3>Broker login: live prices</h3>
@@ -63,7 +71,7 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
                   <button onClick={async () => { await api.brokerDisconnect(b.name); setBr(await api.brokers()) }}>Disconnect</button>
                 </>
               ) : b.configured ? (
-                <a className="btn" href={`/api/brokers/${b.name}/login`}>Log in with {b.label}</a>
+                <a className="btn" href={apiUrl(`/api/brokers/${b.name}/login`)}>Log in with {b.label}</a>
               ) : (
                 <span className="muted">Not set up</span>
               )}

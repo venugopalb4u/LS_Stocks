@@ -126,7 +126,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
   const box = useRef<HTMLDivElement>(null)
   const labelBox = useRef<HTMLDivElement>(null)
   // the toolbar can be folded down to its grip and arrow, leaving more of the chart visible
-  const [toolsOpen, setToolsOpen] = useState(() => localStorage.getItem('ls-tools-open') !== '0')
+  const [toolsOpen, setToolsOpen] = useState(() => localStorage.getItem('ls-tools-open') ? localStorage.getItem('ls-tools-open') !== '0' : window.innerWidth > 760)
   const toggleTools = () => setToolsOpen((o) => { localStorage.setItem('ls-tools-open', o ? '0' : '1'); return !o })
   const tools = useDrag('ls-tools-pos', { x: 8, y: 70 }) // the drawing / zoom toolbar can be dragged by its grip
   const chartRef = useRef<IChartApi | null>(null)

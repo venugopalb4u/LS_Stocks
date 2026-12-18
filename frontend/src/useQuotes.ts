@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Quote } from './api'
+import { wsUrl } from './server'
 
 /** Live quotes for the watchlist over WebSocket, with auto-reconnect. */
 export function useQuotes() {
@@ -14,8 +15,7 @@ export function useQuotes() {
     let stopped = false
 
     const connect = () => {
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-      ws = new WebSocket(`${proto}://${location.host}/ws/quotes`)
+      ws = new WebSocket(wsUrl('/ws/quotes'))
       ws.onopen = () => setConnected(true)
       ws.onmessage = (e) => {
         const data = JSON.parse(e.data) as { market_open: boolean; live_feed: string | false; quotes: Quote[] }

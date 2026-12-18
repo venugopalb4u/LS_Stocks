@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type AlertItem } from './api'
+import { wsUrl } from './server'
 
 /** Alert history plus live pushes over WebSocket. `toast` holds the newest unseen alert. */
 export function useAlerts() {
@@ -16,8 +17,7 @@ export function useAlerts() {
     let timer: number | undefined
     let stopped = false
     const connect = () => {
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-      ws = new WebSocket(`${proto}://${location.host}/ws/alerts`)
+      ws = new WebSocket(wsUrl('/ws/alerts'))
       ws.onmessage = (e) => {
         const a = JSON.parse(e.data) as AlertItem
         setItems((prev) => [a, ...prev.filter((x) => x.id !== a.id)])
