@@ -600,3 +600,27 @@ The list refreshes every 20 seconds. Prices are real-time when a broker is conne
 **How to use it:** find the sector that is leading (a green tile with a good "vs Nifty"), click it, and look at which stocks lead or lag. A leader in a leading sector is a stronger candidate than a stock going up alone; a stock that lags its sector may be catching up or may be weak. Then check it with **New opportunity** or **Trade ideas**.
 
 📷 `18-sector-stocks.png`: a sector tile selected with its stock list below.
+
+
+## 23. Using LS Stocks on your phone (Android app)
+
+**Where is the file?** In the project folder `LS_Stocks\mobile\`, named `app-ls-stocks_<MMddyyyyHHmm>.apk` (for example `app-ls-stocks_121820261550.apk`). Use the newest one. A rebuild writes a fresh file in `frontend\android\app\build\outputs\apk\debug\app-debug.apk`, which is then copied into `mobile\`.
+
+**Install and connect, step by step**
+1. On the PC, double-click `run-backend-phone.cmd` and leave its window open. If Windows asks, allow it on **Private** networks.
+2. Connect the phone to the **same Wi-Fi** as the PC.
+3. On the PC, open a command window, type `ipconfig` and note the **IPv4 Address** (for example 192.168.0.105).
+4. Copy the `.apk` to the phone (USB, WhatsApp to yourself, Drive) and open it. Allow "install unknown apps" if asked.
+5. Open **LS Stocks**. The first screen asks for the server address: type `http://192.168.0.105:8201` (your PC's address) and press Connect. If it cannot reach the PC, a red message appears under the box.
+6. To change the address later: **More > Settings > Server > Change server address**.
+
+**Getting around on the phone**
+- The **bottom bar** has Watchlist, Chart, Portfolio, Ideas and **More**. More opens a sheet with New opportunity, OI Analysis, Ranking, Sectors, Alerts, Backtest, Settings and Help.
+- Tap **Watchlist** to see your stocks full-screen; tap a stock and it opens its chart.
+- On **New opportunity**, the blue **Filters** button near your thumb opens the filters as a sheet.
+- Compare, Filters, the buy checklist and the option chain open as sheets from the bottom instead of floating windows.
+
+**Good to know**
+- The PC must be on with `run-backend-phone.cmd` running, otherwise the app shows no data.
+- Broker login (Upstox, Angel One, Fyers) is done on the PC; the phone shows the data the PC has.
+- Rebuilding the app: see `mobile/README.md`.

@@ -20,6 +20,13 @@ Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd
 
 **Finding buys:** the **New opportunity** page scans the Nifty 200 in four tabs (pullback to a higher low, breakouts and retest, reversal watch, best ranked), with a pre-buy checklist and sell triggers on the Portfolio page. See section 19 of the guide.
 
+## Android app
+
+The phone app is the same web app in a Capacitor shell, with a phone layout (bottom bar, bigger text, sheets). It reads data from the backend on your PC.
+
+- **APK file:** `mobile/app-ls-stocks_<date-time>.apk` in this repo (full path: `LS_Stocks\mobile\`). Use the newest one.
+- **Steps:** run `run-backend-phone.cmd` on the PC, put the phone on the same Wi-Fi, install the APK, and enter `http://<PC IP>:8201` on first start. Details and rebuild commands: [mobile/README.md](mobile/README.md). Section 23 of the Chart Guide explains using it.
+
 ## Status
 
 Done: New opportunity scanner (uptrend channel + HH/HL structure, retest of broken highs, volume quality, NSE delivery %, reward:risk, score, buy checklist, sell triggers), watchlist, NSE history/quotes via yfinance (~15 min delayed), indicators (RSI, MACD, SMA/EMA, Bollinger, ATR, 4 pivot types), interactive charts, live prices over WebSocket, news (Google News RSS + word-list sentiment), events (earnings, dividends, splits), sector strength (Nifty sector indices), swing and long-term signal engines, ranked Opportunities table, Sectors heatmap.
