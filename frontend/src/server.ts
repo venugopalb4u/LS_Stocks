@@ -3,7 +3,9 @@ import { Capacitor } from '@capacitor/core'
 /** In the Android app the page is served from the phone itself, so every request must go to the PC's address (typed once). On the website the address is empty and paths stay relative. */
 const KEY = 'ls-server'
 export const isApp = () => Capacitor.isNativePlatform()
-export const getServer = () => (isApp() ? (localStorage.getItem(KEY) ?? '').replace(/\/+$/, '') : '')
+/** On the web this is empty (same site) unless the build sets VITE_API_URL, as on Azure Static Web Apps where the API is on another address. */
+const WEB_API = (((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL) ?? '').replace(/\/+$/, '')
+export const getServer = () => (isApp() ? (localStorage.getItem(KEY) ?? '').replace(/\/+$/, '') : WEB_API)
 export const setServer = (v: string) => localStorage.setItem(KEY, v.trim().replace(/\/+$/, ''))
 export const clearServer = () => localStorage.removeItem(KEY)
 /** `/api/...` on the website; `http://192.168.0.105:8201/api/...` in the app. */
