@@ -4,6 +4,8 @@ import { apiUrl } from './server'
 const KEY = 'ls-token'
 const USER = 'ls-user'
 export const AUTH_LOST = 'ls-auth-lost'
+/** A storage key that belongs to the signed-in account, for choices tied to its own watchlists (lists have different ids per account). */
+export const mine = (key: string) => `${key}:${localStorage.getItem(USER) ?? ''}`
 
 export const token = {
   get: () => localStorage.getItem(KEY) ?? '',
@@ -25,7 +27,7 @@ export function lostSignIn() {
 
 export function signOut() { lostSignIn() }
 
-export interface AuthStatus { required: boolean; has_users: boolean }
+export interface AuthStatus { required: boolean; has_users: boolean; signup_open: boolean; needs_code: boolean }
 
 export async function authStatus(): Promise<AuthStatus> {
   const r = await fetch(apiUrl('/api/auth/status'))
@@ -40,10 +42,45 @@ export async function tokenStillGood(): Promise<boolean> {
 }
 
 /** Resolves to an error message, or '' once signed in. */
-export async function signIn(username: string, password: string): Promise<string> {
+export const signIn = (username: string, password: string) => post('/api/auth/login', { username, password })
+
+/** Creates an account and signs it in. Resolves to an error message, or ''. */
+export const signUp = (username: string, password: string, code: string, p: ProfileInput) => post('/api/auth/signup', { username, password, code, ...p })
+
+export interface ProfileInput { first_name: string; last_name: string; mobile: string; email: string }
+export interface Profile extends ProfileInput { username: string; member_since: string }
+
+/** The signed-in account's profile, or null when it cannot be read. */
+export async function getProfile(): Promise<Profile | null> {
+  try {
+    const r = await fetch(apiUrl('/api/auth/me'), { headers: authHeader() })
+    return r.ok ? r.json() : null
+  } catch { return null }
+}
+
+/** Saves the profile. Resolves to the saved profile, or an error message. */
+export async function saveProfile(p: ProfileInput): Promise<Profile | string> {
+  try {
+    const r = await fetch(apiUrl('/api/auth/profile'), { method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify(p) })
+    const b = await r.json().catch(() => null)
+    return r.ok ? b : typeof b?.detail === 'string' ? b.detail : `Failed (${r.status})`
+  } catch { return 'Cannot reach the server' }
+}
+
+/** The same checks the server makes, so a mistake shows next to its field before anything is sent. */
+export function profileErrors(p: ProfileInput): Partial<Record<keyof ProfileInput, string>> {
+  const e: Partial<Record<keyof ProfileInput, string>> = {}
+  if (!p.first_name.trim()) e.first_name = 'Enter your first name'
+  if (!p.last_name.trim()) e.last_name = 'Enter your last name'
+  if (!/^\+?\d{10,15}$/.test(p.mobile.replace(/[\s()-]/g, ''))) e.mobile = '10 to 15 digits, e.g. +919876543210'
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email.trim())) e.email = 'Enter a valid email address'
+  return e
+}
+
+async function post(path: string, payload: object): Promise<string> {
   let r: Response
   try {
-    r = await fetch(apiUrl('/api/auth/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) })
+    r = await fetch(apiUrl(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
   } catch {
     return 'Cannot reach the server. Is the program running, and are you on the right network?'
   }

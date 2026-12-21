@@ -44,6 +44,9 @@ class Config(BaseSettings):
     # Sign-in. On by default; AUTH_REQUIRED=false is for local work only. If AUTH_SECRET is empty a random one is created in backend/data.
     auth_required: bool = True
     auth_secret: str = ""
+    # Sign-up on the sign-in screen: always open for the very first account, and after that only if this code is set
+    # (people must type it). Each account has its own portfolio; the watchlists and the broker session are shared.
+    signup_code: str = ""
     # Optional first account, created at start-up only while there are no accounts (or use: python -m app.users create <name>)
     admin_username: str = ""
     admin_password: str = ""

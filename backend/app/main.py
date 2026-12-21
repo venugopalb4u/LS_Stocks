@@ -18,7 +18,7 @@ from .analysis import analyze
 from .portfolio import router as portfolio_router
 from .logos import router as logo_router
 from .config import config
-from .db import Alert, WatchItem, WatchList, WatchMember, engine, init_db
+from .db import Alert, WatchItem, WatchList, WatchMember, engine, ensure_lists, init_db, user_symbols
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -61,9 +61,15 @@ app.add_middleware(
 )
 
 
-def _watch_symbols() -> list[str]:
+def _me(request: Request) -> str:
+    """The signed-in account making this request ('' when sign-in is switched off)."""
+    return getattr(request.state, "user", "")
+
+
+def _watch_symbols(user: str = "") -> list[str]:
+    ensure_lists(user)
     with Session(engine) as s:
-        return [w.symbol for w in s.query(WatchItem).order_by(WatchItem.added_at, WatchItem.symbol)]
+        return user_symbols(s, user)
 
 
 @app.get("/api/health")
@@ -85,7 +91,8 @@ class PasswordBody(BaseModel):
 @app.get("/api/auth/status")
 def auth_status():
     """Public: does the app need a sign-in, and is there an account to sign in with."""
-    return {"required": config.auth_required, "has_users": auth.has_users()}
+    return {"required": config.auth_required, "has_users": auth.has_users(),
+            "signup_open": auth.signup_open(), "needs_code": bool(config.signup_code)}
 
 
 @app.post("/api/auth/login")
@@ -93,9 +100,38 @@ def auth_login(body: LoginBody, request: Request):
     return auth.login(body.username, body.password, request.client.host if request.client else "?")
 
 
+class ProfileBody(BaseModel):
+    first_name: str = ""
+    last_name: str = ""
+    mobile: str = ""
+    email: str = ""
+
+
+class SignupBody(LoginBody, ProfileBody):
+    code: str = ""
+
+
+@app.post("/api/auth/signup")
+def auth_signup(body: SignupBody, request: Request):
+    return auth.signup(body.username, body.password, body.code, request.client.host if request.client else "?",
+                       body.first_name, body.last_name, body.mobile, body.email)
+
+
 @app.get("/api/auth/me")
 def auth_me(request: Request):
-    return {"username": getattr(request.state, "user", "local")}
+    user = getattr(request.state, "user", "local")
+    return auth.get_profile(user) or {"username": user, "first_name": "", "last_name": "", "mobile": "", "email": "", "member_since": ""}
+
+
+@app.put("/api/auth/profile")
+def auth_profile(body: ProfileBody, request: Request):
+    user = getattr(request.state, "user", None)
+    if not user:
+        raise HTTPException(409, "Sign-in is switched off")
+    try:
+        return auth.update_profile(user, body.first_name, body.last_name, body.mobile, body.email)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/auth/password", status_code=204)
@@ -121,6 +157,10 @@ async def _ws_allowed(ws: WebSocket) -> bool:
     return False
 
 
+def _ws_user(ws: WebSocket) -> str:
+    return (auth.username_from_token(ws.query_params.get("token")) or "") if config.auth_required else ""
+
+
 # ---------- watchlist ----------
 class AddSymbol(BaseModel):
     symbol: str
@@ -132,20 +172,26 @@ class ListName(BaseModel):
 
 
 @app.get("/api/watchlist")
-def get_watchlist():
+def get_watchlist(request: Request):
+    user = _me(request)
+    ensure_lists(user)
     with Session(engine) as s:
-        return [{"symbol": w.symbol, "name": w.name} for w in s.query(WatchItem).order_by(WatchItem.added_at)]
+        mine = user_symbols(s, user)
+        names = {w.symbol: w.name for w in s.query(WatchItem).filter(WatchItem.symbol.in_(mine))}
+        return [{"symbol": sym, "name": names.get(sym, "")} for sym in mine]
 
 
 @app.post("/api/watchlist", status_code=201)
-def add_to_watchlist(body: AddSymbol):
+def add_to_watchlist(body: AddSymbol, request: Request):
+    user = _me(request)
+    ensure_lists(user)
     try:
         symbol = market.normalize_symbol(body.symbol)
     except ValueError as e:
         raise HTTPException(422, str(e))
     with Session(engine) as s:
-        lst = s.get(WatchList, body.list_id) if body.list_id else s.query(WatchList).order_by(WatchList.id).first()
-        if not lst:
+        lst = s.get(WatchList, body.list_id) if body.list_id else s.query(WatchList).filter(WatchList.user == user).order_by(WatchList.id).first()
+        if not lst or lst.user != user:
             raise HTTPException(404, "That watchlist no longer exists")
         list_id, list_name = lst.id, lst.name
         if s.get(WatchMember, (list_id, symbol)):
@@ -172,67 +218,74 @@ def _drop_orphans(s: Session, symbols: list[str]) -> None:
 
 
 @app.delete("/api/watchlist/{symbol}", status_code=204)
-def remove_from_watchlist(symbol: str, list_id: int | None = None):
+def remove_from_watchlist(symbol: str, request: Request, list_id: int | None = None):
     symbol = symbol.upper()
+    user = _me(request)
     with Session(engine) as s:
-        if not s.get(WatchItem, symbol):
+        if symbol not in user_symbols(s, user):
             raise HTTPException(404, "Not in watchlist")
-        q = s.query(WatchMember).filter(WatchMember.symbol == symbol)
+        own = [x.id for x in s.query(WatchList).filter(WatchList.user == user)]
+        q = s.query(WatchMember).filter(WatchMember.symbol == symbol, WatchMember.list_id.in_(own))
         if list_id is not None:
             q = q.filter(WatchMember.list_id == list_id)
-        q.delete()
+        q.delete(synchronize_session=False)
         _drop_orphans(s, [symbol])
         s.commit()
 
 
 # ---------- named watchlists ----------
-def _list_name(raw: str, s: Session, own_id: int | None = None) -> str:
+def _list_name(raw: str, s: Session, user: str, own_id: int | None = None) -> str:
     name = " ".join(raw.split())
     if not name:
         raise HTTPException(422, "Enter a name for the list")
     if len(name) > 30:
         raise HTTPException(422, "Keep the name to 30 characters or fewer")
-    if any(x.name.lower() == name.lower() and x.id != own_id for x in s.query(WatchList)):
+    if any(x.name.lower() == name.lower() and x.id != own_id for x in s.query(WatchList).filter(WatchList.user == user)):
         raise HTTPException(422, f"You already have a list called {name}")
     return name
 
 
 @app.get("/api/lists")
-def get_lists():
+def get_lists(request: Request):
+    user = _me(request)
+    ensure_lists(user)
     with Session(engine) as s:
-        members = s.query(WatchMember).all()
-        return [{"id": x.id, "name": x.name, "symbols": [m.symbol for m in members if m.list_id == x.id]}
-                for x in s.query(WatchList).order_by(WatchList.id)]
+        mine = s.query(WatchList).filter(WatchList.user == user).order_by(WatchList.id).all()
+        members = s.query(WatchMember).filter(WatchMember.list_id.in_([x.id for x in mine])).all()
+        return [{"id": x.id, "name": x.name, "symbols": [m.symbol for m in members if m.list_id == x.id]} for x in mine]
 
 
 @app.post("/api/lists", status_code=201)
-def create_list(body: ListName):
+def create_list(body: ListName, request: Request):
+    user = _me(request)
     with Session(engine) as s:
-        if s.query(WatchList).count() >= 10:
+        if s.query(WatchList).filter(WatchList.user == user).count() >= 10:
             raise HTTPException(422, "You can have up to 10 watchlists")
-        lst = WatchList(name=_list_name(body.name, s))
+        lst = WatchList(name=_list_name(body.name, s, user), user=user)
         s.add(lst)
         s.commit()
         return {"id": lst.id, "name": lst.name, "symbols": []}
 
 
 @app.put("/api/lists/{list_id}", status_code=204)
-def rename_list(list_id: int, body: ListName):
+def rename_list(list_id: int, body: ListName, request: Request):
+    user = _me(request)
     with Session(engine) as s:
         lst = s.get(WatchList, list_id)
-        if not lst:
+        if not lst or lst.user != user:
             raise HTTPException(404, "That watchlist no longer exists")
-        lst.name = _list_name(body.name, s, list_id)
+        lst.name = _list_name(body.name, s, user, list_id)
         s.commit()
 
 
 @app.delete("/api/lists/{list_id}", status_code=204)
-def delete_list(list_id: int):
+def delete_list(list_id: int, request: Request):
+    user = _me(request)
     with Session(engine) as s:
         lst = s.get(WatchList, list_id)
-        if not lst:
+        if not lst or lst.user != user:
             raise HTTPException(404, "That watchlist no longer exists")
-        if s.query(WatchList).count() <= 1:
+        if s.query(WatchList).filter(WatchList.user == user).count() <= 1:
             raise HTTPException(422, "Keep at least one watchlist")
         syms = [m.symbol for m in s.query(WatchMember).filter(WatchMember.list_id == list_id)]
         s.query(WatchMember).filter(WatchMember.list_id == list_id).delete()
@@ -246,8 +299,8 @@ INDEX_TICKERS = ["^NSEI", "^NSEBANK"]
 
 # ---------- quotes ----------
 @app.get("/api/quotes")
-def quotes(symbols: str | None = None):
-    syms = [x for x in symbols.split(",") if x] if symbols else _watch_symbols()
+def quotes(request: Request, symbols: str | None = None):
+    syms = [x for x in symbols.split(",") if x] if symbols else _watch_symbols(_me(request))
     return {"market_open": market.is_market_open(), "quotes": market.fetch_quotes(syms)}
 
 
@@ -258,9 +311,10 @@ async def ws_quotes(ws: WebSocket):
         return
     await ws.accept()
     loop = asyncio.get_running_loop()
+    user = _ws_user(ws)
     try:
         while True:
-            syms = await loop.run_in_executor(None, _watch_symbols)
+            syms = await loop.run_in_executor(None, _watch_symbols, user)
             syms = syms + [i for i in INDEX_TICKERS if i not in syms]
             data = await loop.run_in_executor(None, market.fetch_quotes, syms)
             open_ = market.is_market_open()
@@ -342,9 +396,9 @@ def stock_signals(symbol: str):
 
 
 @app.get("/api/signals")
-def watchlist_signals():
+def watchlist_signals(request: Request):
     """Compact ranked view of the whole watchlist: the 'where is the opportunity' table."""
-    syms = _watch_symbols()
+    syms = _watch_symbols(_me(request))
 
     def one(sym):
         try:
@@ -362,20 +416,18 @@ def watchlist_signals():
 
 
 @app.get("/api/ideas")
-def trade_ideas():
+def trade_ideas(request: Request):
     """Swing ideas over a universe of liquid stocks, as Entry / Stop-loss / Target cards. Each card says if it is already in the watchlist."""
-    with Session(engine) as db:
-        mine = {w.symbol for w in db.query(WatchItem).all()}
+    mine = set(_watch_symbols(_me(request)))
     from . import newopps
     return [{**c, "swing": newopps.swing_view(c["symbol"]), "in_watchlist": c["symbol"] in mine} for c in ideas_mod.scan()]
 
 
 @app.get("/api/new-opportunities")
-def new_opportunities():
+def new_opportunities(request: Request):
     """Per-stock measurements (trend, swing levels, volume, RSI, MACD) for the New opportunity page, which filters them."""
     from . import newopps
-    with Session(engine) as db:
-        mine = {w.symbol for w in db.query(WatchItem).all()}
+    mine = set(_watch_symbols(_me(request)))
     return [{**r, "in_watchlist": r["symbol"] in mine} for r in newopps.scan(sorted(mine))]
 
 
@@ -403,43 +455,46 @@ def stock_analysis(symbols: str = Query("")):
 
 # ---------- alerts ----------
 @app.get("/api/alerts")
-def list_alerts(limit: int = 100):
+def list_alerts(request: Request, limit: int = 100):
+    user = _me(request)
     with Session(engine) as db:
-        rows = db.query(Alert).order_by(Alert.id.desc()).limit(min(limit, 500)).all()
-        unread = db.query(Alert).filter(Alert.is_read == False).count()  # noqa: E712
+        rows = db.query(Alert).filter(Alert.user == user).order_by(Alert.id.desc()).limit(min(limit, 500)).all()
+        unread = db.query(Alert).filter(Alert.user == user, Alert.is_read == False).count()  # noqa: E712
         return {"unread": unread, "items": [alerts_mod.to_dict(a) for a in rows]}
 
 
 @app.post("/api/alerts/read", status_code=204)
-def mark_all_read():
+def mark_all_read(request: Request):
     with Session(engine) as db:
-        db.query(Alert).filter(Alert.is_read == False).update({Alert.is_read: True})  # noqa: E712
+        db.query(Alert).filter(Alert.user == _me(request), Alert.is_read == False).update({Alert.is_read: True})  # noqa: E712
         db.commit()
 
 
 @app.post("/api/alerts/scan")
-async def scan_now():
-    created = await asyncio.get_running_loop().run_in_executor(None, alerts_mod.scan_all)
+async def scan_now(request: Request):
+    created = await asyncio.get_running_loop().run_in_executor(None, alerts_mod.scan_all, _me(request))
     return {"created": len(created)}
 
 
 @app.post("/api/alerts/digest")
-async def digest_now():
-    title, body = await asyncio.get_running_loop().run_in_executor(None, alerts_mod.build_digest)
-    return alerts_mod.create_alert("digest", title, body)
+async def digest_now(request: Request):
+    user = _me(request)
+    title, body = await asyncio.get_running_loop().run_in_executor(None, alerts_mod.build_digest, user)
+    return alerts_mod.create_alert("digest", title, body, user=user)
 
 
 @app.post("/api/alerts/test/{channel}")
-def test_channel(channel: str):
+def test_channel(channel: str, request: Request):
     if channel not in ("inapp", "email", "whatsapp"):
         raise HTTPException(404, "Unknown channel")
-    s = alerts_mod.load_settings()
+    user = _me(request)
+    s = alerts_mod.load_settings(user)
     if channel == "email" and not s["email_to"]:
         raise HTTPException(422, "Save an email address first")
     if channel == "whatsapp" and not s["whatsapp_to"]:
         raise HTTPException(422, "Save a WhatsApp number first")
     a = alerts_mod.create_alert("test", "LS Stocks test alert", "If you can read this, alerts are working.",
-                                settings=s, force_channels=() if channel == "inapp" else (channel,))
+                                settings=s, force_channels=() if channel == "inapp" else (channel,), user=user)
     result = a["delivery"].get(channel, "sent") if a else "sent"
     if result.startswith("error"):
         raise HTTPException(400, result[7:].strip())
@@ -451,7 +506,7 @@ async def ws_alerts(ws: WebSocket):
     if not await _ws_allowed(ws):
         return
     await ws.accept()
-    q = alerts_mod.listen()
+    q = alerts_mod.listen(_ws_user(ws))
     try:
         while True:
             await ws.send_json(await q.get())
@@ -469,16 +524,16 @@ def _settings_payload(s: dict) -> dict:
 
 
 @app.get("/api/settings")
-def get_settings():
-    return _settings_payload(alerts_mod.load_settings())
+def get_settings(request: Request):
+    return _settings_payload(alerts_mod.load_settings(_me(request)))
 
 
 @app.put("/api/settings")
-def put_settings(body: dict):
+def put_settings(body: dict, request: Request):
     clean, errors = alerts_mod.validate_settings(body)
     if errors:
         raise HTTPException(422, {"errors": errors})
-    alerts_mod.save_settings(clean)
+    alerts_mod.save_settings(clean, _me(request))
     return _settings_payload(clean)
 
 
@@ -552,7 +607,7 @@ def broker_disconnect(name: str):
 
 # ---------- backtest ----------
 @app.post("/api/backtest")
-async def run_backtest(body: dict):
+async def run_backtest(body: dict, request: Request):
     errors: dict[str, str] = {}
 
     def num(key, default, lo, hi, kind=float, msg=None):
@@ -582,7 +637,7 @@ async def run_backtest(body: dict):
             p.weights = w
         except (KeyError, TypeError, ValueError):
             errors["weights"] = "Every weight must be a number of 0 or more, and not all zero"
-    symbols = [market.normalize_symbol(x) for x in (body.get("symbols") or _watch_symbols())]
+    symbols = [market.normalize_symbol(x) for x in (body.get("symbols") or _watch_symbols(_me(request)))]
     if not symbols:
         errors["symbols"] = "Add stocks to your watchlist first"
     elif len(symbols) > 25:
@@ -629,7 +684,7 @@ def option_chain(symbol: str, expiry: str | None = None):
 
 
 @app.get("/api/options-signals")
-def watchlist_option_signals():
+def watchlist_option_signals(request: Request):
     """OI signal for every watchlist stock that has options (nearest expiry). Empty when Upstox is not connected."""
     if not upstox.connected():
         return {"connected": False, "items": {}}
@@ -645,4 +700,4 @@ def watchlist_option_signals():
             return sym, None
 
     with ThreadPoolExecutor(4) as pool:
-        return {"connected": True, "items": dict(pool.map(one, _watch_symbols()))}
+        return {"connected": True, "items": dict(pool.map(one, _watch_symbols(_me(request))))}

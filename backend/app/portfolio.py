@@ -2,7 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -68,14 +68,19 @@ def _market_view(symbol: str) -> dict:
         return {"market_price": None, "prev_close": None, "trend": None}
 
 
+def _owner(request: Request) -> str:
+    """Whose portfolio this request is about: the signed-in user ('' when sign-in is switched off)."""
+    return getattr(request.state, "user", "")
+
+
 def _row(h: Holding) -> dict:
     return {"id": h.id, "symbol": h.symbol, "qty": h.qty, "price": h.price, "bought_on": h.bought_on}
 
 
 @router.get("")
-def list_holdings(symbol: str | None = None):
+def list_holdings(request: Request, symbol: str | None = None):
     with Session(engine) as s:
-        q = s.query(Holding)
+        q = s.query(Holding).filter(Holding.user == _owner(request))
         if symbol:
             q = q.filter(Holding.symbol == symbol.upper())
         rows = [_row(h) for h in q.order_by(Holding.bought_on, Holding.id)]
@@ -86,27 +91,27 @@ def list_holdings(symbol: str | None = None):
 
 
 @router.post("", status_code=201)
-def add_holding(body: Buy):
+def add_holding(body: Buy, request: Request):
     clean, errors = _validate(body)
     if not errors and market.fetch_history(clean["symbol"], "1d").empty:
         errors["symbol"] = f"No market data found for {clean['symbol']}"
     if errors:
         raise HTTPException(422, {"errors": errors})
     with Session(engine) as s:
-        h = Holding(**clean)
+        h = Holding(**clean, user=_owner(request))
         s.add(h)
         s.commit()
         return _row(h)
 
 
 @router.put("/{holding_id}")
-def update_holding(holding_id: int, body: Buy):
+def update_holding(holding_id: int, body: Buy, request: Request):
     clean, errors = _validate(body)
     if errors:
         raise HTTPException(422, {"errors": errors})
     with Session(engine) as s:
         h = s.get(Holding, holding_id)
-        if not h:
+        if not h or h.user != _owner(request):  # someone else's purchase looks like one that does not exist
             raise HTTPException(404, "That purchase no longer exists")
         h.qty, h.price, h.bought_on = clean["qty"], clean["price"], clean["bought_on"]
         s.commit()
@@ -114,10 +119,10 @@ def update_holding(holding_id: int, body: Buy):
 
 
 @router.delete("/{holding_id}", status_code=204)
-def delete_holding(holding_id: int):
+def delete_holding(holding_id: int, request: Request):
     with Session(engine) as s:
         h = s.get(Holding, holding_id)
-        if not h:
+        if not h or h.user != _owner(request):
             raise HTTPException(404, "That purchase no longer exists")
         s.delete(h)
         s.commit()
@@ -156,10 +161,10 @@ def suggest(qty: int, price: float, value_total: float, long_label: str, levels:
 
 
 @router.get("/plan")
-def plan():
+def plan(request: Request):
     """A suggestion for every stock held."""
     with Session(engine) as s:
-        rows = [_row(h) for h in s.query(Holding)]
+        rows = [_row(h) for h in s.query(Holding).filter(Holding.user == _owner(request))]
     held: dict[str, list[dict]] = {}
     for r in rows:
         held.setdefault(r["symbol"], []).append(r)

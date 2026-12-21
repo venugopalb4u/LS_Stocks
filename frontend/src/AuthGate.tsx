@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AUTH_LOST, authStatus, token, tokenStillGood } from './auth'
+import { AUTH_LOST, authStatus, token, tokenStillGood, type AuthStatus } from './auth'
 import { clearServer, isApp } from './server'
 import LoginPage from './LoginPage'
 
-type State = { kind: 'checking' } | { kind: 'login'; hasUsers: boolean } | { kind: 'ready' } | { kind: 'down' }
+type State = { kind: 'checking' } | { kind: 'login'; st: AuthStatus } | { kind: 'ready' } | { kind: 'down' }
 
 /** Lets the app through when sign-in is switched off or this device holds a valid token; otherwise asks for the password. */
 export default function AuthGate({ children }: { children: ReactNode }) {
@@ -15,7 +15,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       if (!st.required) return setState({ kind: 'ready' })
       if (token.get() && (await tokenStillGood())) return setState({ kind: 'ready' })
       token.clear()
-      setState({ kind: 'login', hasUsers: st.has_users })
+      setState({ kind: 'login', st })
     } catch {
       setState({ kind: 'down' })
     }
@@ -27,7 +27,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, [check])
 
   if (state.kind === 'ready') return <>{children}</>
-  if (state.kind === 'login') return <LoginPage hasUsers={state.hasUsers} onDone={() => setState({ kind: 'ready' })} />
+  if (state.kind === 'login') return <LoginPage status={state.st} onDone={() => setState({ kind: 'ready' })} />
   return (
     <div className="serversetup">
       <div className="logo"><span className="mark">LS</span> Stocks</div>

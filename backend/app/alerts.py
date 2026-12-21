@@ -20,7 +20,8 @@ from . import events as events_mod
 from . import market
 from .analysis import analyze
 from .config import config
-from .db import Alert, WatchItem, engine, kv_get, kv_set
+from .config import config as _config
+from .db import Alert, engine, kv_get, kv_set, list_owners, ukey, user_symbols
 
 log = logging.getLogger("alerts")
 IST = market.IST
@@ -48,8 +49,9 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
-def load_settings() -> dict:
-    raw = kv_get("settings")
+def load_settings(user: str = "") -> dict:
+    """One account's alert settings ('' = sign-in switched off)."""
+    raw = kv_get(ukey(user, "settings"))
     return _merge(DEFAULTS, json.loads(raw)) if raw else json.loads(json.dumps(DEFAULTS))
 
 
@@ -85,8 +87,8 @@ def validate_settings(data: dict) -> tuple[dict, dict]:
     return s, err
 
 
-def save_settings(s: dict) -> None:
-    kv_set("settings", json.dumps(s))
+def save_settings(s: dict, user: str = "") -> None:
+    kv_set(ukey(user, "settings"), json.dumps(s))
 
 
 def in_quiet_hours(s: dict, now: datetime | None = None) -> bool:
@@ -145,15 +147,16 @@ def _deliver_external(channel: str, s: dict, title: str, body: str) -> None:
 
 
 # ------------------------------------------------------------------ live push to the browser
-_listeners: set[asyncio.Queue] = set()
+_listeners: dict[asyncio.Queue, str] = {}  # queue -> the account it belongs to
 _loop: asyncio.AbstractEventLoop | None = None
 
 
-def _push(alert_dict: dict) -> None:
+def _push(alert_dict: dict, user: str = "") -> None:
     if _loop is None:
         return
-    for q in list(_listeners):
-        _loop.call_soon_threadsafe(q.put_nowait, alert_dict)
+    for q, owner in list(_listeners.items()):
+        if owner == user:  # an alert reaches only the account it is for
+            _loop.call_soon_threadsafe(q.put_nowait, alert_dict)
 
 
 def to_dict(a: Alert) -> dict:
@@ -164,14 +167,14 @@ def to_dict(a: Alert) -> dict:
 
 # ------------------------------------------------------------------ creating alerts
 def create_alert(kind: str, title: str, body: str, *, symbol="", profile="", action="", dedupe="",
-                 settings: dict | None = None, force_channels: tuple = ()) -> dict | None:
-    """Stores the alert, then delivers it. Returns None when an identical alert already exists."""
-    s = settings or load_settings()
+                 settings: dict | None = None, force_channels: tuple = (), user: str = "") -> dict | None:
+    """Stores the alert for one account, then delivers it. Returns None when that account already has an identical one."""
+    s = settings or load_settings(user)
     with Session(engine) as db:
-        if dedupe and db.query(Alert).filter(Alert.dedupe_key == dedupe).first():
+        if dedupe and db.query(Alert).filter(Alert.dedupe_key == dedupe, Alert.user == user).first():
             return None
         a = Alert(kind=kind, title=title, body=body, symbol=symbol, profile=profile, action=action,
-                  dedupe_key=dedupe)
+                  dedupe_key=dedupe, user=user)
         db.add(a)
         db.commit()
         db.refresh(a)
@@ -192,17 +195,17 @@ def create_alert(kind: str, title: str, body: str, *, symbol="", profile="", act
         a.delivery = json.dumps(delivery)
         db.commit()
         d = to_dict(a)
-    _push(d)
+    _push(d, user)
     return d
 
 
-def flush_queued(s: dict) -> int:
+def flush_queued(s: dict, user: str = "") -> int:
     """Sends everything held back during quiet hours as one message per channel."""
     if in_quiet_hours(s):
         return 0
     n = 0
     with Session(engine) as db:
-        pending = [a for a in db.query(Alert).order_by(Alert.id).all() if '"queued"' in (a.delivery or "")]
+        pending = [a for a in db.query(Alert).filter(Alert.user == user).order_by(Alert.id).all() if '"queued"' in (a.delivery or "")]
         for ch in ("email", "whatsapp"):
             mine = [a for a in pending if json.loads(a.delivery).get(ch) == "queued"]
             if not mine:
@@ -254,7 +257,7 @@ def signal_message(a: dict, profile: str) -> tuple[str, str]:
 
 
 # ------------------------------------------------------------------ scan
-def scan_symbol(symbol: str, s: dict) -> list[dict]:
+def scan_symbol(symbol: str, s: dict, user: str = "") -> list[dict]:
     created = []
     a = analyze(symbol)
     today = datetime.now(IST).date().isoformat()
@@ -262,13 +265,13 @@ def scan_symbol(symbol: str, s: dict) -> list[dict]:
         if not s["profiles"].get(profile):
             continue
         sig = a[profile]
-        state_key = f"state:{symbol}:{profile}"
+        state_key = ukey(user, f"state:{symbol}:{profile}")
         prev = kv_get(state_key)
         kv_set(state_key, sig["action"])
         if sig["action"] in ("BUY", "SELL") and sig["action"] != prev and sig["confidence"] >= s["min_confidence"]:
             title, body = signal_message(a, profile)
             r = create_alert("signal", title, body, symbol=symbol, profile=profile, action=sig["action"],
-                             dedupe=f"signal:{symbol}:{profile}:{sig['action']}:{today}", settings=s)
+                             dedupe=f"signal:{symbol}:{profile}:{sig['action']}:{today}", settings=s, user=user)
             if r:
                 created.append(r)
     days = events_mod.days_to_earnings(a["events"])
@@ -277,29 +280,44 @@ def scan_symbol(symbol: str, s: dict) -> list[dict]:
         when = "today" if days == 0 else f"in {days} day(s)"
         r = create_alert("earnings", f"{_short(symbol)}: results {when}",
                          f"{ev['title']} on {ev['date']}. Expect a gap either way; swing signals are held at WATCH close to results.",
-                         symbol=symbol, dedupe=f"earnings:{symbol}:{ev['date']}", settings=s)
+                         symbol=symbol, dedupe=f"earnings:{symbol}:{ev['date']}", settings=s, user=user)
         if r:
             created.append(r)
     return created
 
 
-def scan_all() -> list[dict]:
-    s = load_settings()
+def scan_user(user: str) -> list[dict]:
+    """Looks at one account's watchlist stocks, with that account's settings, and alerts only that account."""
+    s = load_settings(user)
     with Session(engine) as db:
-        symbols = [w.symbol for w in db.query(WatchItem).order_by(WatchItem.added_at)]
+        symbols = user_symbols(db, user)
     out = []
     for sym in symbols:
         try:
-            out += scan_symbol(sym, s)
+            out += scan_symbol(sym, s, user)
         except Exception as e:  # noqa: BLE001 - one bad symbol must not stop the scan
             log.warning("scan failed for %s: %s", sym, e)
     kv_set("last_scan", datetime.now(IST).isoformat())
     return out
 
 
-def build_digest() -> tuple[str, str]:
+def active_users() -> list[str]:
+    """Accounts that have watchlists. The shared '' lists count only while sign-in is switched off."""
     with Session(engine) as db:
-        symbols = [w.symbol for w in db.query(WatchItem).order_by(WatchItem.added_at)]
+        return [u for u in list_owners(db) if u or not _config.auth_required]
+
+
+def scan_all(user: str | None = None) -> list[dict]:
+    """One account's scan, or every account's when no account is given."""
+    out = []
+    for u in ([user] if user is not None else active_users()):
+        out += scan_user(u)
+    return out
+
+
+def build_digest(user: str = "") -> tuple[str, str]:
+    with Session(engine) as db:
+        symbols = user_symbols(db, user)
     rows = []
     for sym in symbols:
         try:
@@ -327,29 +345,35 @@ def build_digest() -> tuple[str, str]:
     return f"LS Stocks morning digest, {datetime.now(IST):%d %b}", "\n".join(lines)
 
 
-def send_digest() -> dict | None:
-    title, body = build_digest()
-    return create_alert("digest", title, body, dedupe=f"digest:{datetime.now(IST).date().isoformat()}")
+def send_digest(user: str = "") -> dict | None:
+    title, body = build_digest(user)
+    return create_alert("digest", title, body, dedupe=f"digest:{datetime.now(IST).date().isoformat()}", user=user)
 
 
 # ------------------------------------------------------------------ scheduler
 async def scheduler() -> None:
     loop = asyncio.get_running_loop()
     await asyncio.sleep(15)
-    last_scan = 0.0
+    last_scan: dict[str, float] = {}  # per account, so each keeps its own scan interval
     while True:
         try:
-            s = await loop.run_in_executor(None, load_settings)
             now = datetime.now(IST)
             weekday = now.weekday() < 5
-            if weekday and "09:00" <= now.strftime("%H:%M") <= "16:00" and time.time() - last_scan >= s["scan_minutes"] * 60:
-                last_scan = time.time()
-                await loop.run_in_executor(None, scan_all)
-            if (s["digest"]["enabled"] and weekday and now.strftime("%H:%M") >= s["digest"]["time"]
-                    and kv_get("last_digest") != now.date().isoformat()):
-                kv_set("last_digest", now.date().isoformat())
-                await loop.run_in_executor(None, send_digest)
-            await loop.run_in_executor(None, flush_queued, s)
+            for user in await loop.run_in_executor(None, active_users):
+                try:
+                    s = await loop.run_in_executor(None, load_settings, user)
+                    if (weekday and "09:00" <= now.strftime("%H:%M") <= "16:00"
+                            and time.time() - last_scan.get(user, 0.0) >= s["scan_minutes"] * 60):
+                        last_scan[user] = time.time()
+                        await loop.run_in_executor(None, scan_user, user)
+                    digest_key = ukey(user, "last_digest")
+                    if (s["digest"]["enabled"] and weekday and now.strftime("%H:%M") >= s["digest"]["time"]
+                            and kv_get(digest_key) != now.date().isoformat()):
+                        kv_set(digest_key, now.date().isoformat())
+                        await loop.run_in_executor(None, send_digest, user)
+                    await loop.run_in_executor(None, flush_queued, s, user)
+                except Exception:  # noqa: BLE001 - one account's problem must not stop the others
+                    log.exception("scheduler tick failed for %r", user)
         except Exception:  # noqa: BLE001
             log.exception("scheduler tick failed")
         await asyncio.sleep(60)
@@ -360,11 +384,11 @@ def attach_loop(loop: asyncio.AbstractEventLoop) -> None:
     _loop = loop
 
 
-def listen() -> asyncio.Queue:
+def listen(user: str = "") -> asyncio.Queue:
     q: asyncio.Queue = asyncio.Queue()
-    _listeners.add(q)
+    _listeners[q] = user
     return q
 
 
 def unlisten(q: asyncio.Queue) -> None:
-    _listeners.discard(q)
+    _listeners.pop(q, None)

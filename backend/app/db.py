@@ -20,6 +20,11 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(40), unique=True)
     password_hash: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    # profile, kept for contacting the person and (later) for subscriptions; blank on accounts made from the command line
+    first_name: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    last_name: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    mobile: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    email: Mapped[str] = mapped_column(String(120), default="", server_default="")
 
 
 class WatchItem(Base):
@@ -34,6 +39,9 @@ class WatchList(Base):
     __tablename__ = "watchlists"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(30))
+    # whose list this is (a username). '' = made before sign-in existed; the first account takes those over.
+    # A stock's membership in a list (WatchMember) therefore says who is watching it.
+    user: Mapped[str] = mapped_column(String(40), default="", server_default="", index=True)
 
 
 class WatchMember(Base):
@@ -50,6 +58,9 @@ class Holding(Base):
     qty: Mapped[int] = mapped_column(Integer)
     price: Mapped[float] = mapped_column(Float)
     bought_on: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD
+    # whose portfolio this is (a username). '' = made before sign-in existed, or with sign-in switched off:
+    # the first account created takes those over (see auth.create_user)
+    user: Mapped[str] = mapped_column(String(40), default="", server_default="", index=True)
 
 
 class Alert(Base):
@@ -65,6 +76,7 @@ class Alert(Base):
     dedupe_key: Mapped[str] = mapped_column(String(120), default="", index=True)
     delivery: Mapped[str] = mapped_column(Text, default="{}")  # JSON: channel -> sent / skipped / error
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+    user: Mapped[str] = mapped_column(String(40), default="", server_default="", index=True)  # who it is for
 
 
 class KV(Base):
@@ -85,18 +97,92 @@ DEFAULT_WATCHLIST = [
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    # an older database has no owner column on holdings: add it (existing purchases get '' and belong to the first account)
+    with engine.begin() as c:
+        cols = {r[1] for r in c.exec_driver_sql("PRAGMA table_info(holdings)")}
+        if cols and "user" not in cols:
+            c.exec_driver_sql("ALTER TABLE holdings ADD COLUMN user VARCHAR(40) NOT NULL DEFAULT ''")
+            c.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_holdings_user ON holdings (user)")
+        ucols = {r[1] for r in c.exec_driver_sql("PRAGMA table_info(users)")}
+        for col, size in (("first_name", 60), ("last_name", 60), ("mobile", 20), ("email", 120)):
+            if ucols and col not in ucols:
+                c.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col} VARCHAR({size}) NOT NULL DEFAULT ''")
+        for table in ("watchlists", "alerts"):  # same for the watchlists and the alert inbox
+            cols = {r[1] for r in c.exec_driver_sql(f"PRAGMA table_info({table})")}
+            if cols and "user" not in cols:
+                c.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN user VARCHAR(40) NOT NULL DEFAULT ''")
+                c.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{table}_user ON {table} (user)")
     with Session(engine) as s:
         if s.query(WatchItem).count() == 0:
             s.add_all(WatchItem(symbol=sym, name=name) for sym, name in DEFAULT_WATCHLIST)
             s.commit()
-        # three lists to start with; any stock that is in no list goes to the first one (also upgrades an old database)
-        if s.query(WatchList).count() == 0:
-            s.add_all(WatchList(name=f"List {i}") for i in (1, 2, 3))
+        # a brand-new database starts with the shared ('') lists, which the first account then takes over;
+        # with accounts already there, each gets its own on first use (ensure_lists)
+        if s.query(WatchList).count() == 0 and s.query(User).count() == 0:
+            _seed_lists(s, "")
             s.commit()
-        first = s.query(WatchList).order_by(WatchList.id).first()
-        listed = {m.symbol for m in s.query(WatchMember)}
-        s.add_all(WatchMember(list_id=first.id, symbol=w.symbol) for w in s.query(WatchItem) if w.symbol not in listed)
-        s.commit()
+        # an old database: any stock that is in no list goes to the first shared list
+        first = s.query(WatchList).filter(WatchList.user == "").order_by(WatchList.id).first()
+        if first:
+            listed = {m.symbol for m in s.query(WatchMember)}
+            s.add_all(WatchMember(list_id=first.id, symbol=w.symbol) for w in s.query(WatchItem) if w.symbol not in listed)
+            s.commit()
+        # an upgrade where accounts already exist: whatever has no owner yet goes to the earliest account
+        from .config import config
+        owner = s.query(User).order_by(User.id).first()
+        if config.auth_required and owner:
+            adopt_legacy(s, owner.username)
+            s.commit()
+
+
+def ukey(user: str, key: str) -> str:
+    """kv key for one account's own value. '' (sign-in off) keeps the plain key."""
+    return f"u:{user}:{key}" if user else key
+
+
+def _seed_lists(s: Session, user: str) -> None:
+    """Three empty lists, the starter stocks in the first one."""
+    lists = [WatchList(name=f"List {i}", user=user) for i in (1, 2, 3)]
+    s.add_all(lists)
+    s.flush()
+    for sym, name in DEFAULT_WATCHLIST:
+        if not s.get(WatchItem, sym):
+            s.add(WatchItem(symbol=sym, name=name))
+        s.add(WatchMember(list_id=lists[0].id, symbol=sym))
+
+
+def ensure_lists(user: str) -> None:
+    """Give an account its lists the first time it needs them."""
+    with Session(engine) as s:
+        if s.query(WatchList).filter(WatchList.user == user).count() == 0:
+            _seed_lists(s, user)
+            s.commit()
+
+
+def user_symbols(s: Session, user: str) -> list[str]:
+    """The stocks in any of this account's lists, oldest first."""
+    mine = (s.query(WatchMember.symbol).join(WatchList, WatchList.id == WatchMember.list_id)
+            .filter(WatchList.user == user))
+    rows = s.query(WatchItem).filter(WatchItem.symbol.in_(mine)).order_by(WatchItem.added_at, WatchItem.symbol)
+    return [w.symbol for w in rows]
+
+
+def list_owners(s: Session) -> list[str]:
+    return [r[0] for r in s.query(WatchList.user).distinct().order_by(WatchList.user)]
+
+
+def adopt_legacy(s: Session, username: str) -> None:
+    """Everything made before accounts existed (owner '') becomes this account's: portfolio, watchlists,
+    alert inbox, alert settings and the signal memory the scanner keeps."""
+    for model in (Holding, WatchList, Alert):
+        s.query(model).filter(model.user == "").update({"user": username})
+    for row in s.query(KV).filter((KV.key.in_(("settings", "last_digest"))) | KV.key.like("state:%")).all():
+        new = ukey(username, row.key)
+        if s.get(KV, new):
+            s.delete(row)
+        else:
+            s.add(KV(key=new, value=row.value))
+            s.delete(row)
 
 
 def kv_get(key: str, default: str | None = None) -> str | None:

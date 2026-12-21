@@ -23,6 +23,7 @@ import SignalPanel from './SignalPanel'
 import ChartPane from './ChartPane'
 import { useAlerts } from './useAlerts'
 import { useTheme } from './theme'
+import { mine } from './auth'
 import { useQuotes } from './useQuotes'
 import { cls, fmt, short } from './util'
 import './App.css'
@@ -84,8 +85,8 @@ export default function App() {
   const [cmpOpen, setCmpOpen] = useState(false) // the comparison window is open (it shows the ticked stocks and stays open while you tick others)
   const toggleCmp = (s: string) => setCmpSel((c) => (c.includes(s) ? c.filter((x) => x !== s) : c.length < 3 ? [...c, s] : c))
   const stopCmp = () => { setCmpMode(false); setCmpSel([]); setCmpOpen(false) }
-  const [listId, setListIdState] = useState(() => Number(localStorage.getItem('ls-list')) || 0)
-  const setListId = (id: number) => { localStorage.setItem('ls-list', String(id)); setListIdState(id) }
+  const [listId, setListIdState] = useState(() => Number(localStorage.getItem(mine('ls-list'))) || 0)
+  const setListId = (id: number) => { localStorage.setItem(mine('ls-list'), String(id)); setListIdState(id) }
   const activeList = lists.find((l) => l.id === listId) ?? lists[0]
   const [search, setSearch] = useState('')
   const [addErr, setAddErr] = useState('')
@@ -154,13 +155,13 @@ export default function App() {
   const candleCache = useRef(new Map<string, Candles>()) // shared by both chart panes
 
   // favourites (a star on a stock, shared by every list) and the order you dragged each list into: both kept in the browser
-  const [favs, setFavs] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('ls-favs') ?? '[]') } catch { return [] } })
-  const [favOnly, setFavOnly] = useState(() => localStorage.getItem('ls-fav-only') === '1')
-  const [order, setOrder] = useState<Record<string, string[]>>(() => { try { return JSON.parse(localStorage.getItem('ls-wl-order') ?? '{}') } catch { return {} } })
+  const [favs, setFavs] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(mine('ls-favs')) ?? '[]') } catch { return [] } })
+  const [favOnly, setFavOnly] = useState(() => localStorage.getItem(mine('ls-fav-only')) === '1')
+  const [order, setOrder] = useState<Record<string, string[]>>(() => { try { return JSON.parse(localStorage.getItem(mine('ls-wl-order')) ?? '{}') } catch { return {} } })
   const [dragSym, setDragSym] = useState('')
   const [overSym, setOverSym] = useState('')
-  const toggleFav = (s: string) => setFavs((f) => { const n = f.includes(s) ? f.filter((x) => x !== s) : [...f, s]; localStorage.setItem('ls-favs', JSON.stringify(n)); return n })
-  const toggleFavOnly = () => setFavOnly((v) => { localStorage.setItem('ls-fav-only', v ? '0' : '1'); return !v })
+  const toggleFav = (s: string) => setFavs((f) => { const n = f.includes(s) ? f.filter((x) => x !== s) : [...f, s]; localStorage.setItem(mine('ls-favs'), JSON.stringify(n)); return n })
+  const toggleFavOnly = () => setFavOnly((v) => { localStorage.setItem(mine('ls-fav-only'), v ? '0' : '1'); return !v })
   // the stocks of the list on screen, in the order you dragged them into; search results already in it are not offered again
   const listItems = useMemo(() => {
     const own = items.filter((i) => activeList?.symbols.includes(i.symbol))
@@ -181,7 +182,7 @@ export default function App() {
     if (a < 0 || b < 0) return
     all.splice(a, 1)
     all.splice(b, 0, from)
-    setOrder((o) => { const n = { ...o, [String(activeList.id)]: all }; localStorage.setItem('ls-wl-order', JSON.stringify(n)); return n })
+    setOrder((o) => { const n = { ...o, [String(activeList.id)]: all }; localStorage.setItem(mine('ls-wl-order'), JSON.stringify(n)); return n })
   }
 
   // autocomplete: suggest NSE stocks by symbol or company name (debounced)

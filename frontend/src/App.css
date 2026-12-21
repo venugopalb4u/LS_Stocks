@@ -971,3 +971,7 @@ button.tile:hover { filter: brightness(1.12); }
 .serversetup .banner { margin: 0; }
 .acctform { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; max-width: 360px; }
 .acctform input.bad { border-color: var(--red, #e5484d); }
+.linkbtn { border: none; background: none; color: var(--blue); font-size: 14px; padding: 8px; text-align: center; cursor: pointer; }
+.linkbtn:hover { text-decoration: underline; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.profile { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; align-items: flex-start; }
