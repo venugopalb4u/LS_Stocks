@@ -8,6 +8,8 @@ A thin phone shell (Capacitor) around the same web app. It shows the phone layou
 3. Copy the newest `app-ls-stocks_*.apk` to the phone and install it (allow "install unknown apps").
 4. First start asks for the server address: `http://<PC IP>:8201`. It is remembered; change it later in Settings -> Server.
 
+The app then asks you to **sign in**. Make the account on the PC first by double-clicking `create-user.cmd`. An APK built before sign-in was added cannot sign in: rebuild it.
+
 Broker login (Upstox/Angel/Fyers) is done on the PC; the phone just reads the data.
 
 ## Rebuild

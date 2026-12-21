@@ -14,7 +14,7 @@ cd ..
 run-all.cmd
 ```
 
-Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd backend && .venv\Scripts\python -m pytest`.
+**Sign-in:** the app asks for a username and password. Before the first start run `create-user.cmd` once to make your account (it asks for the password). Forgot it: `create-user.cmd password`. For local work only, `AUTH_REQUIRED=false` in `backend/.env` switches it off (never on a public server). Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd backend && .venv\Scripts\python -m pytest`.
 
 **Using the chart:** see the [Chart Guide](docs/CHART_GUIDE.md) for every chart feature, with steps and examples. The same guide is in the app under **Help**.
 

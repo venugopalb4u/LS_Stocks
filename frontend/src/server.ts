@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core'
+import { token } from './auth'
 
 /** In the Android app the page is served from the phone itself, so every request must go to the PC's address (typed once). On the website the address is empty and paths stay relative. */
 const KEY = 'ls-server'
@@ -13,8 +14,10 @@ export const apiUrl = (path: string) => getServer() + path
 /** `ws://host/ws/...` for the website's own address, or for the typed server address in the app. */
 export const wsUrl = (path: string) => {
   const s = getServer()
-  if (s) return s.replace(/^http/i, 'ws') + path
-  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`
+  // a browser WebSocket cannot send a header, so the sign-in token goes in the address
+  const q = token.get() ? `?token=${encodeURIComponent(token.get())}` : ''
+  if (s) return s.replace(/^http/i, 'ws') + path + q
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}${q}`
 }
 /** Does something answer at this address as LS Stocks? Resolves to an error message, or '' when it does. */
 export async function checkServer(address: string): Promise<string> {

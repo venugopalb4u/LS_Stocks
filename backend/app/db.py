@@ -13,6 +13,15 @@ class Base(DeclarativeBase):
     pass
 
 
+class User(Base):
+    """A person who can sign in. Passwords are stored as scrypt hashes, never as text."""
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(40), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class WatchItem(Base):
     __tablename__ = "watchlist"
     symbol: Mapped[str] = mapped_column(String(32), primary_key=True)

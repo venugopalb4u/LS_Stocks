@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { clearServer, getServer, isApp, apiUrl } from './server'
+import AccountCard from './AccountCard'
+import { withToken } from './auth'
 import { api, FieldErrors, type AlertSettings, type SettingsPayload, type BrokersInfo } from './api'
 
 function Field({ label, err, hint, children }: { label: string; err?: string; hint?: string; children: React.ReactNode }) {
@@ -48,6 +50,8 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
   return (
     <div className="page settings">
       <h2>Settings</h2>
+      <AccountCard />
+
       {isApp() && (
         <div className="card">
           <b>Server</b>
@@ -71,7 +75,7 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
                   <button onClick={async () => { await api.brokerDisconnect(b.name); setBr(await api.brokers()) }}>Disconnect</button>
                 </>
               ) : b.configured ? (
-                <a className="btn" href={apiUrl(`/api/brokers/${b.name}/login`)}>Log in with {b.label}</a>
+                <a className="btn" href={withToken(apiUrl(`/api/brokers/${b.name}/login`))}>Log in with {b.label}</a>
               ) : (
                 <span className="muted">Not set up</span>
               )}

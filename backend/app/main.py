@@ -1,9 +1,10 @@
 ﻿import asyncio
+import time
 from urllib.parse import quote
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -12,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import events as events_mod
 from . import indicators, market, news as news_mod, sectors
-from . import alerts as alerts_mod, backtest, brokers, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
+from . import alerts as alerts_mod, auth, backtest, brokers, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
 from .analysis import analyze
 from .portfolio import router as portfolio_router
 from .logos import router as logo_router
@@ -22,19 +23,39 @@ from .db import Alert, WatchItem, WatchList, WatchMember, engine, init_db
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    auth.seed_from_env()
     alerts_mod.attach_loop(asyncio.get_running_loop())
     task = asyncio.create_task(alerts_mod.scheduler())
     yield
     task.cancel()
 
 
-app = FastAPI(title="LS Stocks API", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+# the interactive API page cannot send a token, so it exists only when sign-in is switched off (local work)
+app = FastAPI(title="LS Stocks API", docs_url=None if config.auth_required else "/api/docs",
+              openapi_url=None if config.auth_required else "/api/openapi.json", lifespan=lifespan)
 app.include_router(portfolio_router)
 app.include_router(logo_router)
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    """Every /api request needs a signed-in user, except the few public ones (see auth.is_public)."""
+    if config.auth_required and not auth.is_public(request.url.path, request.method):
+        header = request.headers.get("authorization", "")
+        token = header[7:] if header.lower().startswith("bearer ") else None
+        if token is None and auth.accepts_query_token(request.url.path, request.method):
+            token = request.query_params.get("token")
+        user = auth.username_from_token(token)
+        if not user:
+            return JSONResponse({"detail": "Sign in required"}, status_code=401)
+        request.state.user = user
+    return await call_next(request)
+
+
+# added after the sign-in check, so it wraps it: even a 401 carries the CORS headers the browser needs
 app.add_middleware(
     CORSMiddleware,
-    # the last two are the Android app (Capacitor serves its page from http://localhost)
-    allow_origins=["http://localhost:5191", "http://127.0.0.1:5191", "http://localhost", "capacitor://localhost"],
+    # localhost and capacitor://localhost are the Android app (Capacitor serves its page from http://localhost)
+    allow_origins=["http://localhost:5191", "http://127.0.0.1:5191", "http://localhost", "capacitor://localhost",
+                   *[o.strip().rstrip("/") for o in config.cors_origins.split(",") if o.strip()]],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -48,6 +69,56 @@ def _watch_symbols() -> list[str]:
 @app.get("/api/health")
 def health():
     return {"ok": True, "market_open": market.is_market_open(), "live_feed": brokers.label() or False}
+
+
+# ---------- sign-in ----------
+class LoginBody(BaseModel):
+    username: str = ""
+    password: str = ""
+
+
+class PasswordBody(BaseModel):
+    current: str = ""
+    new: str = ""
+
+
+@app.get("/api/auth/status")
+def auth_status():
+    """Public: does the app need a sign-in, and is there an account to sign in with."""
+    return {"required": config.auth_required, "has_users": auth.has_users()}
+
+
+@app.post("/api/auth/login")
+def auth_login(body: LoginBody, request: Request):
+    return auth.login(body.username, body.password, request.client.host if request.client else "?")
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    return {"username": getattr(request.state, "user", "local")}
+
+
+@app.post("/api/auth/password", status_code=204)
+def auth_password(body: PasswordBody, request: Request):
+    user = getattr(request.state, "user", None)
+    if not user:
+        raise HTTPException(409, "Sign-in is switched off")
+    try:
+        auth.login(user, body.current, request.client.host if request.client else "?")  # same wrong-password limits as signing in
+    except HTTPException as e:
+        raise HTTPException(e.status_code, "Current password is wrong" if e.status_code == 401 else e.detail)
+    try:
+        auth.set_password(user, body.new)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+async def _ws_allowed(ws: WebSocket) -> bool:
+    """WebSockets cannot send headers from a browser, so the token comes as ?token=."""
+    if not config.auth_required or auth.username_from_token(ws.query_params.get("token")):
+        return True
+    await ws.close(code=4401)
+    return False
 
 
 # ---------- watchlist ----------
@@ -183,6 +254,8 @@ def quotes(symbols: str | None = None):
 @app.websocket("/ws/quotes")
 async def ws_quotes(ws: WebSocket):
     """Pushes watchlist quotes every few seconds (faster while the market is open)."""
+    if not await _ws_allowed(ws):
+        return
     await ws.accept()
     loop = asyncio.get_running_loop()
     try:
@@ -375,6 +448,8 @@ def test_channel(channel: str):
 
 @app.websocket("/ws/alerts")
 async def ws_alerts(ws: WebSocket):
+    if not await _ws_allowed(ws):
+        return
     await ws.accept()
     q = alerts_mod.listen()
     try:
@@ -430,11 +505,15 @@ def _broker(name: str):
         raise HTTPException(404, "Unknown broker")
 
 
+_login_started: dict[str, float] = {}  # broker -> until when a callback from it is accepted
+
+
 @app.get("/api/brokers/{name}/login")
 def broker_login(name: str):
     b = _broker(name)
     if not b.configured():
         raise HTTPException(422, f"Add {b.status()['needs']} to backend/.env, then restart the API")
+    _login_started[name] = time.time() + 600
     return RedirectResponse(b.login_url())
 
 
@@ -442,6 +521,9 @@ def broker_login(name: str):
 def broker_callback(name: str, request: Request):
     b = _broker(name)
     params = dict(request.query_params)
+    # the broker's website cannot send a token, so only a login that a signed-in user started a moment ago is accepted
+    if config.auth_required and _login_started.pop(name, 0) < time.time():
+        return RedirectResponse(f"{config.web_url}/?broker_error={quote('Start the login from LS Stocks (Settings or the broker menu) and finish it within 10 minutes')}&broker={name}")
     try:
         if params.get("error"):
             raise RuntimeError(params.get("error_description") or params["error"])

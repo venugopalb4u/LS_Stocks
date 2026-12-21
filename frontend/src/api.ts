@@ -1,4 +1,5 @@
 import { apiUrl } from './server'
+import { authHeader, lostSignIn } from './auth'
 
 export interface Quote {
   symbol: string
@@ -51,7 +52,8 @@ export interface Candles {
 }
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(apiUrl(url), init)
+  const r = await fetch(apiUrl(url), { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...authHeader() } })
+  if (r.status === 401) { lostSignIn(); throw new Error('Signed out. Sign in again.') }
   if (!r.ok) {
     let msg = `Request failed (${r.status})`
     try {

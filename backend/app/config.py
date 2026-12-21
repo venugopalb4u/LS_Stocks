@@ -41,6 +41,15 @@ class Config(BaseSettings):
     whatsapp_template: str = ""
     whatsapp_template_lang: str = "en"
 
+    # Sign-in. On by default; AUTH_REQUIRED=false is for local work only. If AUTH_SECRET is empty a random one is created in backend/data.
+    auth_required: bool = True
+    auth_secret: str = ""
+    # Optional first account, created at start-up only while there are no accounts (or use: python -m app.users create <name>)
+    admin_username: str = ""
+    admin_password: str = ""
+    # Extra websites allowed to call this API, comma separated, e.g. https://stox.venustechnosoft.com
+    cors_origins: str = ""
+
     # Where the browser lands after Upstox login
     web_url: str = "http://localhost:5191"
 

@@ -12,7 +12,7 @@ A static web app only serves the built website. Each app's **API and database** 
 | LS Schools | https://schools.venustechnosoft.com | Frontend live. Backend not hosted yet, so the site shows its login page but cannot sign in. |
 | LS Hospitals | https://hospitals.venustechnosoft.com | Frontend live. Backend not hosted yet, so the site shows its login page but cannot sign in. |
 | LS Finance | https://finance.venustechnosoft.com | Frontend live. Backend not hosted yet, so the site shows its login page but cannot sign in. |
-| LS Stocks | https://stox.venustechnosoft.com | Frontend live. Backend not hosted yet and the app has no login, so it must not be given a public backend address until a login exists. |
+| LS Stocks | https://stox.venustechnosoft.com | Frontend live. The app now has its own sign-in. Backend not hosted yet. |
 
 Last updated: 21 December 2026.
 
@@ -59,7 +59,7 @@ Request flow for a visitor: browser asks DNS for the subdomain, DNS answers with
 | Workflow | `.github/workflows/azure-static-web-apps-ambitious-sea-0292d5500.yml` |
 | Deployment token secret | `AZURE_STATIC_WEB_APPS_API_TOKEN_AMBITIOUS_SEA_0292D5500` |
 | Build output deployed | `frontend/dist` (built in the workflow, not by Azure) |
-| Status | Frontend live. Backend not hosted yet and the app has no login, so it must not be given a public backend address until a login exists. |
+| Status | Frontend live. The app now has its own sign-in. Backend not hosted yet. |
 
 All API calls and both WebSockets (`/ws/quotes`, `/ws/alerts`) go through `apiUrl()` and `wsUrl()` in `frontend/src/server.ts`. In the Android app the address is typed on the first screen; on the web it is the build-time `VITE_API_URL` (empty means the page's own address). The GitHub Actions workflow sets `VITE_API_URL` from the repository variable `API_URL`.
 
@@ -156,8 +156,9 @@ jobs:
 ## Backend hosting (API and database)
 
 - The backend (FastAPI, Python, SQLite today) is **not hosted yet**. It runs on a PC with `run-all.cmd`; the Android app talks to that PC (`run-backend-phone.cmd`).
-- **The app has no login.** Anyone who can reach its API can see the watchlist and portfolio and use the connected broker session. Do not set `API_URL` to a public address until a login is added.
-- When it is safe: set the repository variable `API_URL`, and add the site's address to the backend's CORS list (`https://stox.venustechnosoft.com`). The scanner and alerts run inside the backend and need it running during market hours (09:00 to 16:00 IST), and the live prices use WebSockets, so a host that sleeps when idle is not suitable.
+- **Sign-in.** Every `/api` route and both WebSockets need a token (`backend/app/auth.py`). Accounts live in the backend database (`users` table; passwords are scrypt hashes). Create the first one with `create-user.cmd` on the machine that runs the backend (or set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `backend/.env` for the first start only). Five wrong tries lock that username and address out for 10 minutes. Tokens last 30 days and stop working when the password is changed. `AUTH_REQUIRED=false` switches sign-in off for local work: never on a public server.
+- When hosting it: set the repository variable `API_URL`, and set `CORS_ORIGINS=https://stox.venustechnosoft.com` in the backend's `backend/.env`. The scanner and alerts run inside the backend and need it running during market hours (09:00 to 16:00 IST), and the live prices use WebSockets, so a host that sleeps when idle is not suitable.
+- Broker logins (Upstox, Fyers, Angel One) are started from Settings while signed in; the broker's redirect back is accepted only for a login started in the last 10 minutes.
 
 **Where the backends will run.** Not decided for four apps. Rough monthly costs (approximate, check the provider's pricing before deciding):
 
@@ -191,7 +192,7 @@ Moving between hosts is easy if each app is run with Docker and its settings are
 - Set each backend's CORS list to its own subdomain only. Never use `*` in production.
 - HTTPS only. Azure provides the certificates for the websites; the backend host must provide its own.
 - Hospitals (patient records), Schools (student records) and Finance (financial records) need strong passwords, backups and access control before real data is entered.
-- LS Stocks has no login yet: keep its backend private until one exists.
+- LS Stocks signs users in with its own accounts (hashed passwords, signed tokens, slowed-down guessing). Keep `AUTH_REQUIRED` on for any server reachable from the internet and use a long password.
 
 ## Maintenance and adding another app
 
