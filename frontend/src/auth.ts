@@ -4,6 +4,7 @@ import { apiUrl } from './server'
 const KEY = 'ls-token'
 const USER = 'ls-user'
 export const AUTH_LOST = 'ls-auth-lost'
+export const SUB_ENDED = 'ls-sub-ended'
 /** A storage key that belongs to the signed-in account, for choices tied to its own watchlists (lists have different ids per account). */
 export const mine = (key: string) => `${key}:${localStorage.getItem(USER) ?? ''}`
 
@@ -48,14 +49,16 @@ export const signIn = (username: string, password: string) => post('/api/auth/lo
 export const signUp = (username: string, password: string, code: string, p: ProfileInput) => post('/api/auth/signup', { username, password, code, ...p })
 
 export interface ProfileInput { first_name: string; last_name: string; mobile: string; email: string }
-export interface Profile extends ProfileInput { username: string; member_since: string }
+export interface Subscription { plan: string; label: string; permanent: boolean; active: boolean; days_left: number | null; total_days: number | null; expires_at: string | null }
+export interface Profile extends ProfileInput { username: string; member_since: string; role: 'admin' | 'user'; requested_plan: string; payment_ref: string; subscription: Subscription }
 
-/** The signed-in account's profile, or null when it cannot be read. */
-export async function getProfile(): Promise<Profile | null> {
+/** The signed-in account's profile; null when it cannot be read (a bad token too). With `strict`, a network failure throws instead,
+ *  so a server that is down is not mistaken for a signed-out user. */
+export async function getProfile(strict = false): Promise<Profile | null> {
   try {
     const r = await fetch(apiUrl('/api/auth/me'), { headers: authHeader() })
     return r.ok ? r.json() : null
-  } catch { return null }
+  } catch (e) { if (strict) throw e; return null }
 }
 
 /** Saves the profile. Resolves to the saved profile, or an error message. */

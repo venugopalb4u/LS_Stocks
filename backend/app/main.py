@@ -35,6 +35,10 @@ app = FastAPI(title="LS Stocks API", docs_url=None if config.auth_required else 
               openapi_url=None if config.auth_required else "/api/openapi.json", lifespan=lifespan)
 app.include_router(portfolio_router)
 app.include_router(logo_router)
+# an account whose subscription ended can still see and fix its own account page
+ENDED_OK = {"/api/auth/me", "/api/auth/profile", "/api/auth/password", "/api/auth/plans", "/api/auth/subscribe"}
+
+
 @app.middleware("http")
 async def require_login(request: Request, call_next):
     """Every /api request needs a signed-in user, except the few public ones (see auth.is_public)."""
@@ -47,6 +51,8 @@ async def require_login(request: Request, call_next):
         if not user:
             return JSONResponse({"detail": "Sign in required"}, status_code=401)
         request.state.user = user
+        if request.url.path not in ENDED_OK and not auth.has_access(user):
+            return JSONResponse({"detail": "Your subscription has ended", "code": "subscription_ended"}, status_code=402)
     return await call_next(request)
 
 
@@ -134,6 +140,68 @@ def auth_profile(body: ProfileBody, request: Request):
         raise HTTPException(422, str(e))
 
 
+@app.get("/api/auth/plans")
+def auth_plans():
+    return auth.plan_offer()
+
+
+class SubscribeBody(BaseModel):
+    plan: str
+    payment_ref: str = ""
+
+
+@app.post("/api/auth/subscribe")
+def auth_subscribe(body: SubscribeBody, request: Request):
+    user = getattr(request.state, "user", None)
+    if not user:
+        raise HTTPException(409, "Sign-in is switched off")
+    try:
+        return auth.request_plan(user, body.plan, body.payment_ref)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+def _admin(request: Request) -> str:
+    user = getattr(request.state, "user", None)
+    if not user or not auth.is_admin(user):
+        raise HTTPException(403, "Only an admin can do that")
+    return user
+
+
+class PlanBody(BaseModel):
+    plan: str
+    extend: bool = False
+
+
+class RoleBody(BaseModel):
+    role: str
+
+
+@app.get("/api/admin/users")
+def admin_users(request: Request, tab: str = "all", q: str = "", page: int = 1, size: int = 20, role: str = ""):
+    _admin(request)
+    return {"plans": {k: v[0] for k, v in auth.PLANS.items()}, "near_days": auth.NEAR_DAYS, "roles": auth.ROLES,
+            **auth.list_users(tab, q, page, size, role)}
+
+
+@app.put("/api/admin/users/{username}/plan")
+def admin_plan(username: str, body: PlanBody, request: Request):
+    _admin(request)
+    try:
+        return auth.set_plan(username, body.plan, body.extend)
+    except ValueError as e:
+        raise HTTPException(404 if "No such" in str(e) else 422, str(e))
+
+
+@app.put("/api/admin/users/{username}/role")
+def admin_role(username: str, body: RoleBody, request: Request):
+    _admin(request)
+    try:
+        return auth.set_role(username, body.role)
+    except ValueError as e:
+        raise HTTPException(404 if "No such" in str(e) else 422, str(e))
+
+
 @app.post("/api/auth/password", status_code=204)
 def auth_password(body: PasswordBody, request: Request):
     user = getattr(request.state, "user", None)
@@ -151,9 +219,12 @@ def auth_password(body: PasswordBody, request: Request):
 
 async def _ws_allowed(ws: WebSocket) -> bool:
     """WebSockets cannot send headers from a browser, so the token comes as ?token=."""
-    if not config.auth_required or auth.username_from_token(ws.query_params.get("token")):
+    if not config.auth_required:
         return True
-    await ws.close(code=4401)
+    user = auth.username_from_token(ws.query_params.get("token"))
+    if user and auth.has_access(user):
+        return True
+    await ws.close(code=4401 if not user else 4402)
     return False
 
 

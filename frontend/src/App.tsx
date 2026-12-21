@@ -23,12 +23,14 @@ import SignalPanel from './SignalPanel'
 import ChartPane from './ChartPane'
 import { useAlerts } from './useAlerts'
 import { useTheme } from './theme'
-import { mine } from './auth'
+import { getProfile, mine, token } from './auth'
+import UsersPage from './UsersPage'
+import UserMenu from './UserMenu'
 import { useQuotes } from './useQuotes'
 import { cls, fmt, short } from './util'
 import './App.css'
 
-type View = 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp'
+type View = 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'users'
 type Tab = 'chart' | 'overview'
 
 
@@ -78,6 +80,8 @@ export default function App() {
     return () => m.removeEventListener('change', on)
   }, [])
   const [moreOpen, setMoreOpen] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false) // admins get the Users page
+  useEffect(() => { if (token.get()) getProfile().then((p) => setIsAdmin(p?.role === 'admin')) }, [])
   const [mFilters, setMFilters] = useState(false) // New opportunity filters as a sheet (phone)
   const [ideasFilters, setIdeasFilters] = useState(false) // a filter window (Trade ideas or Sectors) is open: the watchlist folds to the left to give the list room
   const [cmpMode, setCmpMode] = useState(false) // watchlist checkboxes are on: pick 2 or 3 stocks to compare
@@ -228,6 +232,7 @@ export default function App() {
     { id: 'sectors', icon: 'sectors', label: 'Sectors', on: view === 'sectors', go: () => setView('sectors') },
     { id: 'alerts', icon: 'bell', label: 'Alerts', on: view === 'alerts', go: () => setView('alerts'), badge: alerts.unread },
     { id: 'backtest', icon: 'flask', label: 'Backtest', on: view === 'backtest', go: () => setView('backtest') },
+    ...(isAdmin ? [{ id: 'users', icon: 'users' as const, label: 'Users', on: view === 'users', go: () => setView('users') }] : []),
     { id: 'settings', icon: 'gear', label: 'Settings', on: view === 'settings', go: () => setView('settings') },
     { id: 'help', icon: 'help', label: 'Help', on: view === 'help', go: () => openHelp() },
   ]
@@ -250,7 +255,7 @@ export default function App() {
         <button className="iconbtn" title="Alerts" onClick={() => setView('alerts')}>
           <Icon name="bell" />{alerts.unread > 0 && <span className="redot" />}
         </button>
-        <div className="avatar">LS</div>
+        <UserMenu onSettings={() => setView('settings')} />
       </header>
 
       <div className={`body ${focus && view === 'chart' ? 'focus' : ''} ${(view === 'ideas' || view === 'sectors') && ideasFilters ? 'watchfold' : ''}`}>
@@ -341,6 +346,7 @@ export default function App() {
             : view === 'backtest' ? <div className="scrollarea"><BacktestPage theme={theme} /></div>
             : view === 'newopp' ? <div className="scrollarea"><NewOpportunityPage filterHost={filterHost} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'help' ? <HelpPage topic={helpTopic} />
+            : view === 'users' && isAdmin ? <div className="scrollarea"><UsersPage /></div>
             : view === 'settings' ? <div className="scrollarea"><SettingsPage brokerMsg={brokerMsg} /></div>
             : !selected ? <div className="empty">Add a stock to your watchlist to begin.</div>
             : (
@@ -438,7 +444,7 @@ export default function App() {
                 <span className="ico"><Icon name={r.icon} size={24} /></span><span>{r.id === 'ideas' ? 'Ideas' : r.label}</span>
               </button>
             ))}
-            <button className={moreOpen || ['newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
+            <button className={moreOpen || ['newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
               <span className="ico"><Icon name="more" size={24} />{rail.some((r) => r.badge) && <span className="redot" />}</span><span>More</span>
             </button>
           </nav>

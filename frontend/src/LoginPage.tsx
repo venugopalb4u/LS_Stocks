@@ -41,6 +41,7 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
     <form className="serversetup" onSubmit={submit} noValidate>
       <div className="logo"><span className="mark">LS</span> Stocks</div>
       <h2>{up ? (status.has_users ? 'Create an account' : 'Create your account') : 'Sign in'}</h2>
+      {up && status.has_users && <p className="muted">New accounts start with a free 3-day trial.</p>}
       {up && !status.has_users && <p className="muted">No account exists yet. The first one you create here becomes the owner's.</p>}
       {up && (<>
         <div className="row2">

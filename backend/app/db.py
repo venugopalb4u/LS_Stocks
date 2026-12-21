@@ -25,6 +25,14 @@ class User(Base):
     last_name: Mapped[str] = mapped_column(String(60), default="", server_default="")
     mobile: Mapped[str] = mapped_column(String(20), default="", server_default="")
     email: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # role: 'admin' manages accounts and never expires; 'user' needs an active plan
+    role: Mapped[str] = mapped_column(String(10), default="user", server_default="user")
+    # plan: free (no expiry) | 1m | 3m | 6m | ended. plan_expires is UTC and empty for free
+    plan: Mapped[str] = mapped_column(String(10), default="free", server_default="free")
+    plan_requested: Mapped[str] = mapped_column(String(10), default="", server_default="")  # plan asked for on the subscribe screen
+    payment_ref: Mapped[str] = mapped_column(String(80), default="", server_default="")  # what the person typed as proof of payment
+    plan_started: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    plan_expires: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class WatchItem(Base):
@@ -107,6 +115,10 @@ def init_db() -> None:
         for col, size in (("first_name", 60), ("last_name", 60), ("mobile", 20), ("email", 120)):
             if ucols and col not in ucols:
                 c.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col} VARCHAR({size}) NOT NULL DEFAULT ''")
+        for col, ddl in (("plan_requested", "VARCHAR(10) NOT NULL DEFAULT ''"), ("payment_ref", "VARCHAR(80) NOT NULL DEFAULT ''"), ("role", "VARCHAR(10) NOT NULL DEFAULT 'user'"), ("plan", "VARCHAR(10) NOT NULL DEFAULT 'free'"),
+                         ("plan_started", "DATETIME"), ("plan_expires", "DATETIME")):
+            if ucols and col not in ucols:  # accounts that already exist keep free, permanent access
+                c.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
         for table in ("watchlists", "alerts"):  # same for the watchlists and the alert inbox
             cols = {r[1] for r in c.exec_driver_sql(f"PRAGMA table_info({table})")}
             if cols and "user" not in cols:
@@ -126,6 +138,11 @@ def init_db() -> None:
         if first:
             listed = {m.symbol for m in s.query(WatchMember)}
             s.add_all(WatchMember(list_id=first.id, symbol=w.symbol) for w in s.query(WatchItem) if w.symbol not in listed)
+            s.commit()
+        # somebody has to run the place: with no admin yet, the earliest account becomes one
+        first_user = s.query(User).order_by(User.id).first()
+        if first_user and s.query(User).filter(User.role == "admin").count() == 0:
+            first_user.role = "admin"
             s.commit()
         # an upgrade where accounts already exist: whatever has no owner yet goes to the earliest account
         from .config import config

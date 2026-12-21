@@ -47,6 +47,15 @@ class Config(BaseSettings):
     # Sign-up on the sign-in screen: always open for the very first account, and after that only if this code is set
     # (people must type it). Each account has its own portfolio; the watchlists and the broker session are shared.
     signup_code: str = ""
+    # what a new sign-up gets: free (no expiry), 1m, 3m or 6m. The owner can change anyone's plan afterwards.
+    signup_plan: str = "trial"
+    # anyone can create an account (SIGNUP_OPEN=false closes it to everyone but the owner's create-user.cmd)
+    signup_open: bool = True
+    # shown on the subscribe screen; leave empty to show no price. Example: PRICE_1M="Rs 199"
+    price_1m: str = ""
+    price_3m: str = ""
+    price_6m: str = ""
+    subscribe_contact: str = ""  # e.g. "WhatsApp 98765 43210 or pay@yourdomain.com", shown to people whose plan ended
     # Optional first account, created at start-up only while there are no accounts (or use: python -m app.users create <name>)
     admin_username: str = ""
     admin_password: str = ""

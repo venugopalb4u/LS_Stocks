@@ -175,6 +175,7 @@ def sign_up(client, name="owner", password=PW, code=""):
 
 def test_the_first_account_can_sign_up_and_is_signed_in(client, monkeypatch):
     monkeypatch.setattr(config, "signup_code", "")
+    monkeypatch.setattr(config, "signup_open", False)
     assert client.get("/api/auth/status").json() == {"required": True, "has_users": False, "signup_open": True, "needs_code": False}
     r = sign_up(client)
     assert r.status_code == 200
@@ -182,8 +183,19 @@ def test_the_first_account_can_sign_up_and_is_signed_in(client, monkeypatch):
     assert client.get("/api/auth/status").json()["signup_open"] is False
 
 
-def test_after_the_first_account_sign_up_is_closed_without_a_code(client, monkeypatch):
+def test_sign_up_is_open_to_anyone_by_default(client, monkeypatch):
     monkeypatch.setattr(config, "signup_code", "")
+    assert sign_up(client).status_code == 200
+    assert client.get("/api/auth/status").json()["signup_open"] is True
+    r = sign_up(client, "second")
+    assert r.status_code == 200
+    me = client.get("/api/auth/me", headers=bearer(r.json()["token"])).json()
+    assert me["subscription"]["plan"] == "trial" and me["subscription"]["days_left"] == 3 and me["role"] == "user"
+
+
+def test_the_owner_can_close_sign_up(client, monkeypatch):
+    monkeypatch.setattr(config, "signup_code", "")
+    monkeypatch.setattr(config, "signup_open", False)
     assert sign_up(client).status_code == 200
     r = sign_up(client, "second")
     assert r.status_code == 403 and "closed" in r.json()["detail"]

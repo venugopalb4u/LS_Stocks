@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiUrl } from './server'
+import SubscriptionBar from './SubscriptionBar'
+import SubscribePanel from './SubscribePanel'
 import { authHeader, getProfile, profileErrors, saveProfile, signOut, token, type Profile, type ProfileInput } from './auth'
 
 /** Settings > Account: who is signed in, change the password, sign out. Hidden when the server has sign-in switched off. */
@@ -16,6 +18,7 @@ export default function AccountCard() {
   const [draft, setDraft] = useState<ProfileInput>({ first_name: '', last_name: '', mobile: '', email: '' })
   const [perrs, setPerrs] = useState<Partial<Record<keyof ProfileInput | 'form', string>>>({})
   const [saved, setSaved] = useState(false)
+  const [subOpen, setSubOpen] = useState(false)
   useEffect(() => { if (token.get()) getProfile().then(setProf) }, [])
   if (!token.get()) return null
 
@@ -64,8 +67,11 @@ export default function AccountCard() {
           {prof.first_name || prof.email ? (<>
             <div><b>{prof.first_name} {prof.last_name}</b></div>
             <div className="muted">{prof.email}{prof.mobile && ` · ${prof.mobile}`}</div>
-            {prof.member_since && <div className="muted hint">Member since {prof.member_since}</div>}
+            {prof.member_since && <div className="muted hint">Member since {prof.member_since}{prof.role === 'admin' ? ' · Admin' : ''}</div>}
           </>) : <div className="muted">Your profile is empty. Add your name, mobile number and email.</div>}
+          <SubscriptionBar sub={prof.subscription} />
+          {!prof.subscription.permanent && <button onClick={() => setSubOpen(!subOpen)}>{subOpen ? 'Close' : prof.subscription.plan === 'trial' ? 'Subscribe' : 'Renew'}</button>}
+          {subOpen && <SubscribePanel profile={prof} onSent={setProf} />}
           {saved && <div className="okbox">Profile saved.</div>}
           {!editing && <button onClick={startEdit}>{prof.first_name || prof.email ? 'Edit profile' : 'Add profile'}</button>}
         </div>

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AUTH_LOST, authStatus, token, tokenStillGood, type AuthStatus } from './auth'
+import { AUTH_LOST, SUB_ENDED, authStatus, getProfile, token, type AuthStatus, type Profile } from './auth'
+import SubscriptionEnded from './SubscriptionEnded'
 import { clearServer, isApp } from './server'
 import LoginPage from './LoginPage'
 
-type State = { kind: 'checking' } | { kind: 'login'; st: AuthStatus } | { kind: 'ready' } | { kind: 'down' }
+type State = { kind: 'checking' } | { kind: 'login'; st: AuthStatus } | { kind: 'ready' } | { kind: 'ended'; profile: Profile | null } | { kind: 'down' }
 
 /** Lets the app through when sign-in is switched off or this device holds a valid token; otherwise asks for the password. */
 export default function AuthGate({ children }: { children: ReactNode }) {
@@ -13,7 +14,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     try {
       const st = await authStatus()
       if (!st.required) return setState({ kind: 'ready' })
-      if (token.get() && (await tokenStillGood())) return setState({ kind: 'ready' })
+      if (token.get()) {
+        const p = await getProfile(true) // null: the token is no longer good
+        if (p) return setState(p.subscription.active ? { kind: 'ready' } : { kind: 'ended', profile: p })
+      }
       token.clear()
       setState({ kind: 'login', st })
     } catch {
@@ -23,11 +27,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => { void check() }, [check])
   useEffect(() => {
     window.addEventListener(AUTH_LOST, check)
-    return () => window.removeEventListener(AUTH_LOST, check)
+    window.addEventListener(SUB_ENDED, check)
+    return () => { window.removeEventListener(AUTH_LOST, check); window.removeEventListener(SUB_ENDED, check) }
   }, [check])
 
   if (state.kind === 'ready') return <>{children}</>
-  if (state.kind === 'login') return <LoginPage status={state.st} onDone={() => setState({ kind: 'ready' })} />
+  if (state.kind === 'login') return <LoginPage status={state.st} onDone={() => void check()} />
+  if (state.kind === 'ended') return <SubscriptionEnded profile={state.profile} onRecheck={() => void check()} />
   return (
     <div className="serversetup">
       <div className="logo"><span className="mark">LS</span> Stocks</div>

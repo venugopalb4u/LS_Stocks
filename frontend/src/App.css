@@ -975,3 +975,34 @@ button.tile:hover { filter: brightness(1.12); }
 .linkbtn:hover { text-decoration: underline; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .profile { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; align-items: flex-start; }
+.subinfo { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; width: 100%; max-width: 420px; }
+.subbar { height: 10px; border-radius: 6px; background: var(--border, #8884); overflow: hidden; }
+.subfill { height: 100%; border-radius: 6px; transition: width .3s; }
+.subfill.ok { background: var(--up); } .subfill.soon { background: #d9a400; } .subfill.low, .subfill.gone { background: var(--down); }
+.subtext.ok { color: var(--up); } .subtext.soon { color: #d9a400; } .subtext.low, .subtext.gone { color: var(--down); }
+.subtext { font-weight: 600; font-size: 13px; }
+.usrow { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border, #8884); }
+.rolechip { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 8px; background: var(--line); vertical-align: middle; }
+.avatarbtn { border: 0; cursor: pointer; padding: 0; }
+.userpop { position: fixed; top: 40px; right: 10px; z-index: 60; width: min(320px, calc(100vw - 20px)); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px #0003; padding: 12px; display: flex; flex-direction: column; gap: 3px; text-align: left; font-weight: 400; font-size: 13px; color: var(--text, inherit); }
+.userpop .upname { font-weight: 700; font-size: 15px; }
+.userpop .row { margin-top: 6px; }
+.subscribe { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 6px 0; }
+.subscribe form { display: flex; flex-direction: column; gap: 6px; }
+.plancard { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.plancard.on { border-color: var(--blue); background: var(--blue-soft); }
+.planprice { font-weight: 700; }
+.userspage { max-width: 760px; }
+.userfilters { display: flex; gap: 8px; margin: 4px 0 8px; } .rolefilter { padding: 8px 10px; font-size: 14px; }
+.usersearch { flex: 1; min-width: 0; margin: 0; padding: 8px 10px; font-size: 14px; }
+.usertabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.usertabs button { display: inline-flex; gap: 6px; align-items: center; }
+.usertabs button.on { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+.usertabs .cnt { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--line); }
+.usertabs .hot .cnt { background: var(--down); color: #fff; }
+.usersempty { padding: 18px 0; }
+.pager { justify-content: space-between; margin-top: 10px; }
+.usertrigger { display: inline-flex; align-items: center; gap: 7px; background: none; border: 0; padding: 0 2px; cursor: pointer; color: inherit; font: inherit; }
+.usertrigger .username { font-size: 13px; font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .usertrigger .username { font-size: 12px; }
+@media (max-width: 700px) { .usertrigger .username { display: none; } } /* a phone's top bar has no room: the avatar and its card remain */
