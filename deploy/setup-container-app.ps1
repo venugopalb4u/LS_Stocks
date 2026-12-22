@@ -21,10 +21,24 @@ param(
   [string]$Repo = ""                            # owner/name, found from git when empty
 )
 $ErrorActionPreference = "Stop"
+# Run a command only to learn whether it succeeds. Windows PowerShell turns any text a native program writes to stderr
+# (even the Azure CLI's harmless extension warnings) into an error when it is redirected, so errors are relaxed here.
+function Probe([scriptblock]$cmd) {
+  $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  try { & $cmd 1>$null 2>$null; return ($LASTEXITCODE -eq 0) } finally { $ErrorActionPreference = $old }
+}
+function Quiet([scriptblock]$cmd) {  # run a command and return its text output, ignoring stderr
+  $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  try { return (& $cmd 2>$null) } finally { $ErrorActionPreference = $old }
+}
 function Need($c, $hint) { if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { throw "$c is not installed. $hint" } }
 Need az "winget install Microsoft.AzureCLI"; Need gh "winget install GitHub.cli"
-az account show 1>$null 2>$null; if ($LASTEXITCODE -ne 0) { throw "Run 'az login' first." }
-gh auth status 1>$null 2>$null; if ($LASTEXITCODE -ne 0) { throw "Run 'gh auth login' first." }
+if (-not (Probe { az account show })) { throw "Run 'az login' first." }
+# a real call, to catch a sign-in that still needs multi-factor authentication (error AADSTS50076)
+if (-not (Probe { az group list --query "[0].name" })) {
+  throw "Azure refused the request (probably multi-factor authentication). Run:  az logout   then   az login --tenant <your tenant id>   and approve the MFA prompt in the browser. Then run this script again."
+}
+if (-not (Probe { gh auth status })) { throw "Run 'gh auth login' first." }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 if (-not $Repo) { $Repo = (gh repo view --json nameWithOwner -q .nameWithOwner) }
@@ -35,15 +49,13 @@ $image = "ghcr.io/$owner/$repoName/ls-stocks-api"
 
 # ---- 1. Azure: resource group, Container Apps environment, the app (a placeholder image until the first build) ----
 az extension add --name containerapp --upgrade -o none
-az provider register --namespace Microsoft.App --wait 2>$null
-az provider register --namespace Microsoft.OperationalInsights --wait 2>$null
+az provider register --namespace Microsoft.App --wait
+az provider register --namespace Microsoft.OperationalInsights --wait
 az group create -n $ResourceGroup -l $Location -o none
 $envName = "$AppName-env"
-az containerapp env show -n $envName -g $ResourceGroup 1>$null 2>$null
-if ($LASTEXITCODE -ne 0) { az containerapp env create -n $envName -g $ResourceGroup -l $Location -o none }
+if (-not (Probe { az containerapp env show -n $envName -g $ResourceGroup })) { az containerapp env create -n $envName -g $ResourceGroup -l $Location -o none }
 
-$secret = az containerapp show -n $AppName -g $ResourceGroup --query "properties.template.containers[0].env[?name=='AUTH_SECRET'].value | [0]" -o tsv 2>$null
-az containerapp secret list -n $AppName -g $ResourceGroup 1>$null 2>$null; $exists = ($LASTEXITCODE -eq 0)
+$exists = Probe { az containerapp show -n $AppName -g $ResourceGroup }
 if (-not $exists) {
   az containerapp create -n $AppName -g $ResourceGroup --environment $envName `
     --image mcr.microsoft.com/k8se/quickstart:latest --target-port 80 --ingress external `
@@ -55,7 +67,7 @@ $api = "https://$fqdn"
 
 # secrets live in Azure only. AUTH_SECRET is made once and kept, so sign-ins survive new releases.
 $authSecret = -join ((1..64) | ForEach-Object { '{0:x}' -f (Get-Random -Max 16) })
-$have = az containerapp secret list -n $AppName -g $ResourceGroup --query "[?name=='auth-secret'].name | [0]" -o tsv
+$have = Quiet { az containerapp secret list -n $AppName -g $ResourceGroup --query "[?name=='auth-secret'].name | [0]" -o tsv }
 $secrets = @("database-url=$NeonUrl")
 if (-not $have) { $secrets += "auth-secret=$authSecret" }
 az containerapp secret set -n $AppName -g $ResourceGroup --secrets $secrets -o none
