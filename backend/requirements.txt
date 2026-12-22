@@ -8,3 +8,4 @@ numpy
 tzdata
 pytest
 httpx
+psycopg[binary]>=3.1

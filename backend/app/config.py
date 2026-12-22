@@ -1,10 +1,11 @@
+import os
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / "data"
-DATA_DIR.mkdir(exist_ok=True)
+DATA_DIR = Path(os.environ.get("DATA_DIR") or ROOT / "data")
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class Config(BaseSettings):
@@ -24,6 +25,11 @@ class Config(BaseSettings):
 
     # Angel One SmartAPI: create an app at https://smartapi.angelone.in/ (publisher login needs only the API key)
     angel_api_key: str = ""
+
+    # Postgres address (Neon or a local server). Empty = the local SQLite file backend/stocks.db
+    database_url: str = ""
+    # Postgres schema for the tables ("" = public). Local PostgreSQL here keeps one schema per app, so use lsstocks there
+    db_schema: str = ""
 
     # Public address of this API, used to build each broker's redirect (callback) URL
     api_url: str = "http://localhost:8201"

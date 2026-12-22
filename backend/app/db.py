@@ -2,11 +2,49 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, create_engine, inspect
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 DB_PATH = Path(os.environ.get("STOCKS_DB") or Path(__file__).resolve().parent.parent / "stocks.db")
-engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
+
+
+def database_url() -> str:
+    """DATABASE_URL (a Postgres address such as Neon's) when set, else the local SQLite file."""
+    from .config import config
+    # the environment wins (the server's settings, and the tests set it to "" to force SQLite); else backend/.env
+    url = (os.environ["DATABASE_URL"] if "DATABASE_URL" in os.environ else config.database_url).strip()
+    if not url:
+        return f"sqlite:///{DB_PATH}"
+    # providers hand out postgres:// or postgresql://; SQLAlchemy needs the driver named (psycopg 3)
+    for old in ("postgres://", "postgresql://"):
+        if url.startswith(old):
+            return "postgresql+psycopg://" + url[len(old):]
+    return url
+
+
+def database_schema() -> str:
+    from .config import config
+    return (os.environ["DB_SCHEMA"] if "DB_SCHEMA" in os.environ else config.db_schema).strip()
+
+
+def make_engine(url: str, schema: str = ""):
+    """SQLite for a file address; for Postgres a pooled engine whose tables live in `schema` (created if missing)."""
+    if url.startswith("sqlite"):
+        return create_engine(url, connect_args={"check_same_thread": False})
+    if schema:
+        if not schema.replace("_", "").isalnum():
+            raise ValueError("DB_SCHEMA may only contain letters, digits and underscores")
+        with create_engine(url).begin() as c:
+            c.exec_driver_sql(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+    # Neon (free tier) suspends an idle database and drops its connections: test each one before use and renew them often
+    eng = create_engine(url, pool_pre_ping=True, pool_recycle=240, pool_size=5, max_overflow=5)
+    # every table goes to / is read from `schema`. (Not a search_path setting: Neon's pooled connections ignore those.)
+    return eng.execution_options(schema_translate_map={None: schema}) if schema else eng
+
+
+DATABASE_URL = database_url()
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
+engine = make_engine(DATABASE_URL, database_schema())
 
 
 class Base(DeclarativeBase):
@@ -115,30 +153,46 @@ DEFAULT_WATCHLIST = [
 ]
 
 
-def init_db() -> None:
-    Base.metadata.create_all(engine)
-    # an older database has no owner column on holdings: add it (existing purchases get '' and belong to the first account)
+def _upgrade_schema() -> None:
+    """Add the columns that newer versions need to a database created by an older one (create_all only makes missing tables).
+    Works on SQLite and Postgres; "user" is a reserved word in Postgres, so it is always quoted."""
+    schema = None if IS_SQLITE else (database_schema() or None)
+    q = f'"{schema}".' if schema else ""
+    insp = inspect(engine)
+    have = set(insp.get_table_names(schema=schema))
+
+    def cols(table: str) -> set[str]:
+        return {c["name"] for c in insp.get_columns(table, schema=schema)} if table in have else set()
+
     with engine.begin() as c:
-        cols = {r[1] for r in c.exec_driver_sql("PRAGMA table_info(holdings)")}
-        if cols and "user" not in cols:
-            c.exec_driver_sql("ALTER TABLE holdings ADD COLUMN user VARCHAR(40) NOT NULL DEFAULT ''")
-            c.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_holdings_user ON holdings (user)")
-        ucols = {r[1] for r in c.exec_driver_sql("PRAGMA table_info(users)")}
+        def add(table: str, col: str, ddl: str) -> None:
+            c.exec_driver_sql(f'ALTER TABLE {q}{table} ADD COLUMN "{col}" {ddl}')
+
+        # holdings, watchlists and the alert inbox gained an owner (existing rows get '' and go to the first account)
+        for table in ("holdings", "watchlists", "alerts"):
+            have_cols = cols(table)
+            if have_cols and "user" not in have_cols:
+                add(table, "user", "VARCHAR(40) NOT NULL DEFAULT ''")
+                c.exec_driver_sql(f'CREATE INDEX IF NOT EXISTS ix_{table}_user ON {q}{table} ("user")')
+        ucols = cols("users")
         for col, size in (("first_name", 60), ("last_name", 60), ("mobile", 20), ("email", 120)):
             if ucols and col not in ucols:
-                c.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col} VARCHAR({size}) NOT NULL DEFAULT ''")
-        for col, ddl in (("mode", "VARCHAR(10) NOT NULL DEFAULT 'full'"), ("plan_requested", "VARCHAR(10) NOT NULL DEFAULT ''"), ("payment_ref", "VARCHAR(80) NOT NULL DEFAULT ''"), ("role", "VARCHAR(10) NOT NULL DEFAULT 'user'"), ("plan", "VARCHAR(10) NOT NULL DEFAULT 'free'"),
-                         ("plan_started", "DATETIME"), ("plan_expires", "DATETIME")):
-            if ucols and col not in ucols:  # accounts that already exist keep free, permanent access
-                c.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
-        wcols = {r[1] for r in c.exec_driver_sql("PRAGMA table_info(watchlists)")}
-        if wcols and "market" not in wcols:  # every list that exists is an Indian-market list
-            c.exec_driver_sql("ALTER TABLE watchlists ADD COLUMN market VARCHAR(3) NOT NULL DEFAULT 'in'")
-        for table in ("watchlists", "alerts"):  # same for the watchlists and the alert inbox
-            cols = {r[1] for r in c.exec_driver_sql(f"PRAGMA table_info({table})")}
-            if cols and "user" not in cols:
-                c.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN user VARCHAR(40) NOT NULL DEFAULT ''")
-                c.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{table}_user ON {table} (user)")
+                add("users", col, f"VARCHAR({size}) NOT NULL DEFAULT ''")
+        # accounts that already exist keep free, permanent access
+        for col, ddl in (("mode", "VARCHAR(10) NOT NULL DEFAULT 'full'"), ("plan_requested", "VARCHAR(10) NOT NULL DEFAULT ''"),
+                         ("payment_ref", "VARCHAR(80) NOT NULL DEFAULT ''"), ("role", "VARCHAR(10) NOT NULL DEFAULT 'user'"),
+                         ("plan", "VARCHAR(10) NOT NULL DEFAULT 'free'"), ("plan_started", "TIMESTAMP"), ("plan_expires", "TIMESTAMP")):
+            if ucols and col not in ucols:
+                add("users", col, ddl)
+        # every list that exists is an Indian-market list
+        wcols = cols("watchlists")
+        if wcols and "market" not in wcols:
+            add("watchlists", "market", "VARCHAR(3) NOT NULL DEFAULT 'in'")
+
+
+def init_db() -> None:
+    Base.metadata.create_all(engine)
+    _upgrade_schema()
     with Session(engine) as s:
         if s.query(WatchItem).count() == 0:
             s.add_all(WatchItem(symbol=sym, name=name) for sym, name in DEFAULT_WATCHLIST)

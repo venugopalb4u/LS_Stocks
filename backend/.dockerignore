@@ -1,0 +1,11 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+tests
+.env
+.env.*
+stocks.db
+data/*
+!data/sector_members.json
+*.log

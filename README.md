@@ -30,6 +30,23 @@ run-all.cmd
 
 **Finding buys:** the **New opportunity** page scans the Nifty 200 in four tabs (pullback to a higher low, breakouts and retest, reversal watch, best ranked), with a pre-buy checklist and sell triggers on the Portfolio page. See section 19 of the guide.
 
+## Deploying to stox.venustechnosoft.com
+
+The website (the `frontend` folder) is published to Azure Static Web Apps by `.github/workflows/azure-static-web-apps-*.yml`. A static site cannot run the Python API, so the API is deployed separately, the same way LS Nursery is: GitHub Actions builds a Docker image (`backend/Dockerfile`), pushes it to GitHub's container registry and updates an **Azure Container App**. The data is on **Neon** Postgres. Without the API the page opens but every request fails.
+
+**Database.** Locally the app uses the SQLite file `backend/stocks.db`. Set `DATABASE_URL` (and optionally `DB_SCHEMA`) in `backend/.env`, or in the server's settings, to use Postgres instead; the tables are created on the first start. Like the other apps, dev can run on the local PostgreSQL: `cd backend`, then `.venv\Scripts\python.exe ..\deploy\setup_local_postgres.py postgres` (asks for the password) uses the database `LS_Stocks`, schema `lsstocks`, writes the two settings into `backend/.env` (not committed) and copies `stocks.db` into it once. Remove those two lines to go back to SQLite. Tests always use their own SQLite file.
+
+**First release (once)**
+1. Install the Azure CLI and the GitHub CLI, then `az login` and `gh auth login`.
+2. Copy the dev data into Neon, into the schema `lsstocks`: `cd backend`, then `.venv\Scripts\python.exe ..\deploy\migrate_sqlite_to_postgres.py <neon address> --schema lsstocks`. It copies whatever `backend/.env` points at and refuses a database that already has accounts.
+3. From this folder run `deploy\setup-container-app.ps1` (it asks for the Neon address). It creates the Azure resources, stores the secrets in Azure, saves the three GitHub secrets (`AZURE_CREDENTIALS`, `AZURE_CONTAINER_APP_NAME`, `AZURE_RESOURCE_GROUP`), runs the first build, sets the `API_URL` variable and rebuilds the website. You make the image package public once when it asks.
+
+**Every release after that.** Push to `main`: a change under `backend/` builds and releases the API, a change under `frontend/` publishes the website. No script is needed.
+
+Optional: map `api.venustechnosoft.com` to the Container App (Azure portal, Custom domains) and put that address in the `API_URL` variable.
+
+Limits of the free tier: Neon sleeps after 5 idle minutes (wakes in about a second). The Container App scales to zero when idle (`-MinReplicas 0`, the default), so the first request after a quiet period is slow and the background alert scan does not run while it sleeps; use `-MinReplicas 1` for an always-on API (a few USD a month). The container disk is replaced on every release, so a broker login saved there is lost: use the one-year Upstox read-only token (`UPSTOX_ANALYTICS_TOKEN`), which the setup script copies from your `backend/.env` into Azure.
+
 ## Android app
 
 The phone app is the same web app in a Capacitor shell, with a phone layout (bottom bar, bigger text, sheets). It reads data from the backend on your PC.
