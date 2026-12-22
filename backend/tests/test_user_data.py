@@ -187,4 +187,4 @@ def test_an_old_database_is_upgraded_and_keeps_its_data(tmp_path):
                          env={**__import__("os").environ, "STOCKS_DB": str(db), "AUTH_REQUIRED": "true"}).stdout.splitlines()
     assert out[0] == "['asha:Mine']"           # the old list went to the earliest account
     assert out[1] == "['asha']"
-    assert out[2] == "['u:asha:last_digest', 'u:asha:settings']"
+    assert out[2] == "['trials_to_free', 'u:asha:last_digest', 'u:asha:settings']"  # the first is the one-time trial marker

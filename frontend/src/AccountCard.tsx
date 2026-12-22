@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { apiUrl } from './server'
 import SubscriptionBar from './SubscriptionBar'
 import SubscribePanel from './SubscribePanel'
+import RequestAccess from './RequestAccess'
+import { ONLINE_PAYMENTS } from './business'
 import { authHeader, getProfile, profileErrors, saveProfile, signOut, token, type Profile, type ProfileInput } from './auth'
 
 /** Settings > Account: who is signed in, change the password, sign out. Hidden when the server has sign-in switched off. */
@@ -69,9 +71,11 @@ export default function AccountCard() {
             <div className="muted">{prof.email}{prof.mobile && ` · ${prof.mobile}`}</div>
             {prof.member_since && <div className="muted hint">Member since {prof.member_since}{prof.role === 'admin' ? ' · Admin' : ''}</div>}
           </>) : <div className="muted">Your profile is empty. Add your name, mobile number and email.</div>}
-          <SubscriptionBar sub={prof.subscription} />
-          {!prof.subscription.permanent && <button onClick={() => setSubOpen(!subOpen)}>{subOpen ? 'Close' : prof.subscription.plan === 'trial' ? 'Subscribe' : 'Renew'}</button>}
-          {subOpen && <SubscribePanel profile={prof} onSent={setProf} />}
+          {prof.mode === 'education' && <div className="muted hint">Education access: indicator explanations.</div>}
+          {!(prof.mode === 'education' && prof.subscription.permanent) && <SubscriptionBar sub={prof.subscription} />}
+          {ONLINE_PAYMENTS && !prof.subscription.permanent && <button onClick={() => setSubOpen(!subOpen)}>{subOpen ? 'Close' : 'Renew'}</button>}
+          {ONLINE_PAYMENTS && subOpen && <SubscribePanel profile={prof} onSent={setProf} onPaid={() => { setSubOpen(false); void getProfile().then((x) => x && setProf(x)) }} />}
+          {!ONLINE_PAYMENTS && prof.role !== 'admin' && (prof.mode === 'education' || !prof.subscription.permanent) && <RequestAccess profile={prof} onSent={setProf} />}
           {saved && <div className="okbox">Profile saved.</div>}
           {!editing && <button onClick={startEdit}>{prof.first_name || prof.email ? 'Edit profile' : 'Add profile'}</button>}
         </div>

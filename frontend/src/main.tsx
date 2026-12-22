@@ -10,10 +10,13 @@ import App from './App.tsx'
 import ServerSetup from './ServerSetup.tsx'
 import AuthGate from './AuthGate.tsx'
 import { getServer, isApp } from './server.ts'
+import LegalPage from './LegalPages.tsx'
 
 /** The phone app asks for the PC's address before anything else; the website opens straight away. */
 function Root() {
   const [ready, setReady] = useState(() => !isApp() || !!getServer())
+  const legal = location.pathname.match(/^\/legal\/(\w+)/)
+  if (legal) return <LegalPage page={legal[1]} /> // public: no sign-in
   return ready ? <AuthGate><App /></AuthGate> : <ServerSetup onDone={() => setReady(true)} />
 }
 

@@ -284,7 +284,7 @@ export interface OptionChain {
   analysis: {
     spot: number; pcr: number | null; max_pain: number; support: number; resistance: number; buildup: string | null
     totals: { call_oi: number; put_oi: number; call_oi_change: number; put_oi_change: number }
-    signal: { label: 'BULLISH' | 'BEARISH' | 'NEUTRAL'; score: number; factors: Factor[] }
+    signal: { label: 'BULLISH' | 'BEARISH' | 'NEUTRAL'; score: number; factors: Factor[] } | null // null in education mode
     key_strikes: { type: 'CE' | 'PE'; strike: number; oi: number; oi_change: number; oi_change_pct: number | null; ltp_change_pct: number; buildup: string }[]
   }
 }

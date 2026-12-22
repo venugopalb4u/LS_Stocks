@@ -14,7 +14,13 @@ cd ..
 run-all.cmd
 ```
 
-**Sign-in:** the app asks for a username and password. The first time, choose **Create your account** on the sign-in screen (it asks for first name, last name, mobile and email; you can edit them in Settings > Account) (or run `create-user.cmd`). Each account has its own portfolio, watchlists, alerts and alert settings (only the broker login is shared); the first account is the admin and manages subscriptions (the Users page in the right-hand menu; sign-up is open to anyone and starts a 3-day trial, after which the subscribe screen asks for a plan and payment reference and the admin approves it); later sign-ups need a `SIGNUP_CODE` in `backend/.env`. Forgot it: `create-user.cmd password`. For local work only, `AUTH_REQUIRED=false` in `backend/.env` switches it off (never on a public server). Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd backend && .venv\Scripts\python -m pytest`.
+**Policy pages** (public): `/legal/terms`, `/legal/privacy`, `/legal/contact`. Put your name, address, email, phone and city in `frontend/src/business.ts`; blanks show as "[to be added]".
+
+**Full access:** there is no trial or online payment. A user presses **Request full access**; you arrange payment offline, then press **Grant full access** on the Users page. Razorpay support is built but hidden (`ONLINE_PAYMENTS` in `frontend/src/business.ts`; it also needs the keys and prices in `backend/.env`, and brings back the pricing and refund pages).
+
+**Education mode:** new accounts see indicator explanations only (no BUY/SELL, levels, ideas or signal alerts) until the admin gives them Full features on the Users page (`SIGNUP_MODE` in `backend/.env`).
+
+**Sign-in:** the app asks for a username and password. The first time, choose **Create your account** on the sign-in screen (it asks for first name, last name, mobile and email; you can edit them in Settings > Account) (or run `create-user.cmd`). Each account has its own portfolio, watchlists, alerts and alert settings (only the broker login is shared); the first account is the admin and manages access (the Users page in the right-hand menu; sign-up is open to anyone and gives Education access); if `SIGNUP_CODE` is set in `backend/.env`, sign-up asks for it. Forgot it: `create-user.cmd password`. For local work only, `AUTH_REQUIRED=false` in `backend/.env` switches it off (never on a public server). Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd backend && .venv\Scripts\python -m pytest`.
 
 **Using the chart:** see the [Chart Guide](docs/CHART_GUIDE.md) for every chart feature, with steps and examples. The same guide is in the app under **Help**.
 

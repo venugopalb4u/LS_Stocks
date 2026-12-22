@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LegalFooter } from './LegalPages'
 import { profileErrors, signIn, signUp, type AuthStatus, type ProfileInput } from './auth'
 
 type Errs = { user?: string; pw?: string; again?: string; code?: string; form?: string } & Partial<Record<keyof ProfileInput, string>>
@@ -41,7 +42,6 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
     <form className="serversetup" onSubmit={submit} noValidate>
       <div className="logo"><span className="mark">LS</span> Stocks</div>
       <h2>{up ? (status.has_users ? 'Create an account' : 'Create your account') : 'Sign in'}</h2>
-      {up && status.has_users && <p className="muted">New accounts start with a free 3-day trial.</p>}
       {up && !status.has_users && <p className="muted">No account exists yet. The first one you create here becomes the owner's.</p>}
       {up && (<>
         <div className="row2">
@@ -92,6 +92,8 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
       {!up && status.signup_open && <button type="button" className="linkbtn" onClick={() => switchTo('up')}>New here? Create an account</button>}
       {up && status.has_users && <button type="button" className="linkbtn" onClick={() => switchTo('in')}>Already have an account? Sign in</button>}
       {!up && !status.signup_open && <p className="muted hint">To add an account, ask the owner (on the PC: <b>create-user.cmd</b>).</p>}
+      {up && <p className="muted hint">By creating an account you agree to the <a href="/legal/terms" target="_blank" rel="noreferrer">Terms</a> and the <a href="/legal/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>}
+      <LegalFooter />
     </form>
   )
 }

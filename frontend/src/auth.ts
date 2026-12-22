@@ -8,6 +8,9 @@ export const SUB_ENDED = 'ls-sub-ended'
 /** A storage key that belongs to the signed-in account, for choices tied to its own watchlists (lists have different ids per account). */
 export const mine = (key: string) => `${key}:${localStorage.getItem(USER) ?? ''}`
 
+/** Set from the profile before the app is shown. Education accounts get explanations only; the server refuses the rest anyway. */
+export const access = { edu: false, admin: true } // admin: may see the broker login (always true when sign-in is off)
+
 export const token = {
   get: () => localStorage.getItem(KEY) ?? '',
   user: () => localStorage.getItem(USER) ?? '',
@@ -50,7 +53,7 @@ export const signUp = (username: string, password: string, code: string, p: Prof
 
 export interface ProfileInput { first_name: string; last_name: string; mobile: string; email: string }
 export interface Subscription { plan: string; label: string; permanent: boolean; active: boolean; days_left: number | null; total_days: number | null; expires_at: string | null }
-export interface Profile extends ProfileInput { username: string; member_since: string; role: 'admin' | 'user'; requested_plan: string; payment_ref: string; subscription: Subscription }
+export interface Profile extends ProfileInput { username: string; member_since: string; role: 'admin' | 'user'; mode: 'full' | 'education'; requested_plan: string; payment_ref: string; subscription: Subscription }
 
 /** The signed-in account's profile; null when it cannot be read (a bad token too). With `strict`, a network failure throws instead,
  *  so a server that is down is not mistaken for a signed-out user. */

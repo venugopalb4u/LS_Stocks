@@ -53,7 +53,7 @@ export default function BuyCheck({ symbol, onProceed, onClose }: { symbol: strin
         <div className="bcactions">
           <button onClick={onClose}>Cancel</button>
           <button className={v?.verdict === 'avoid' ? 'bcwarn' : 'primary'} disabled={!a && !err} onClick={onProceed}>
-            {v?.verdict === 'avoid' ? 'Proceed anyway' : v?.verdict === 'wait' ? 'Proceed with care' : 'Proceed to buy'}
+            {v?.verdict === 'avoid' ? 'Proceed anyway' : v?.verdict === 'wait' ? 'Proceed with care' : 'Proceed to add'}
           </button>
         </div>
       </div>

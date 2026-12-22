@@ -3,6 +3,7 @@ import StockLogo from './StockLogo'
 import { api, FieldErrors, type Candles, type Holding, type SellTrigger, type StockHit } from './api'
 import ChartPopup from './ChartPopup'
 import PortfolioInsights from './PortfolioInsights'
+import { access } from './auth'
 import type { Theme } from './theme'
 import { cls, fmt, short } from './util'
 
@@ -100,7 +101,7 @@ export default function PortfolioPage({ prefill, onOpen, onCheck, theme, marketO
   const [sells, setSells] = useState<Record<string, SellTrigger[]>>({})
   const heldKey = Array.from(new Set((rows ?? []).map((r) => r.symbol))).sort().join(',')
   useEffect(() => {
-    if (!heldKey) return
+    if (!heldKey || access.edu) return
     let off = false
     const go = () => api.stockCheck(heldKey.split(',')).then((r) => { if (!off) setSells(Object.fromEntries(Object.entries(r).map(([s, a]) => [s, a.sell ?? []]))) }).catch(() => {})
     go()
@@ -145,14 +146,14 @@ export default function PortfolioPage({ prefill, onOpen, onCheck, theme, marketO
         {field('price', 'Buy price per share', { inputMode: 'decimal' })}
         {field('bought_on', 'Buy date', { type: 'date', max: today() })}
         <div className="pfbtns">
-          <button className="primary" disabled={busy}>{busy ? 'Saving…' : editId === null ? 'Add buy' : 'Save changes'}</button>
+          <button className="primary" disabled={busy}>{busy ? 'Saving…' : editId === null ? 'Add to portfolio' : 'Save changes'}</button>
           {(editId !== null || form.symbol) && <button type="button" onClick={reset}>Cancel</button>}
         </div>
       </form>
       {formErr && <div className="fielderr">{formErr}</div>}
 
       {!rows && !formErr && <div className="muted pad">Loading your portfolio…</div>}
-      {rows && groups.length === 0 && <div className="muted pad">No buys recorded yet. Add one above, or use “+ Buy” above any chart.</div>}
+      {rows && groups.length === 0 && <div className="muted pad">Nothing in your portfolio yet. Add one above, or use “+ Add” above any chart.</div>}
       {alerting.length > 0 && (
         <div className="sellbanner" role="alert">
           <b>Sell triggers</b> <span className="muted">reasons to think about booking profit or protecting what you have. Click a stock to see its chart.</span>
@@ -198,7 +199,7 @@ export default function PortfolioPage({ prefill, onOpen, onCheck, theme, marketO
                   <td className={g.day === null ? '' : cls(g.day)}>{g.day === null || g.prev === null ? '–' : pl(g.day, g.prev * g.qty)}</td>
                   <td className={g.value === null ? '' : cls(g.value - g.cost)}>{g.value === null ? '–' : pl(g.value - g.cost, g.cost)}</td>
                   <td className={g.trend === 'Up' ? 'up' : g.trend === 'Down' ? 'down' : 'muted'} title="Price against its 20 and 50 day averages">{g.trend === 'Up' ? '▲ Up' : g.trend === 'Down' ? '▼ Down' : g.trend ?? '–'}</td>
-                  <td><button title="Check the setup, then add a buy" onClick={(e) => { e.stopPropagation(); onCheck(g.symbol, g.price ?? undefined) }}>Buy more</button></td>
+                  <td><button title="Add more of this stock to your portfolio" onClick={(e) => { e.stopPropagation(); onCheck(g.symbol, g.price ?? undefined) }}>Add more</button></td>
                 </tr>
                 {open.includes(g.symbol) && g.lots.map((l) => (
                   <tr key={l.id} className="pflot">
@@ -213,7 +214,7 @@ export default function PortfolioPage({ prefill, onOpen, onCheck, theme, marketO
               </tbody>
             ))}
           </table>
-          <PortfolioInsights onOpen={onOpen} slices={priced.map((g) => ({ symbol: g.symbol, value: g.value ?? 0, gain: (g.value ?? 0) - g.cost, gainPct: (((g.value ?? 0) - g.cost) / g.cost) * 100 }))} />
+          {!access.edu && <PortfolioInsights onOpen={onOpen} slices={priced.map((g) => ({ symbol: g.symbol, value: g.value ?? 0, gain: (g.value ?? 0) - g.cost, gainPct: (((g.value ?? 0) - g.cost) / g.cost) * 100 }))} />}
         </>
       )}
       {shown && (

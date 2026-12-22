@@ -18,6 +18,7 @@ PW = "correct horse 1"
 def fresh(monkeypatch):
     init_db()
     monkeypatch.setattr(config, "auth_required", True)
+    monkeypatch.setattr(config, "signup_mode", "full")
     with Session(engine) as s:
         s.query(User).delete()
         s.commit()
@@ -190,7 +191,7 @@ def test_sign_up_is_open_to_anyone_by_default(client, monkeypatch):
     r = sign_up(client, "second")
     assert r.status_code == 200
     me = client.get("/api/auth/me", headers=bearer(r.json()["token"])).json()
-    assert me["subscription"]["plan"] == "trial" and me["subscription"]["days_left"] == 3 and me["role"] == "user"
+    assert me["subscription"]["permanent"] and me["subscription"]["active"] and me["role"] == "user"
 
 
 def test_the_owner_can_close_sign_up(client, monkeypatch):

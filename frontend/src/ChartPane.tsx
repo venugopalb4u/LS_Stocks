@@ -1,3 +1,4 @@
+import { access } from './auth'
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { api, type Candles, type PivotType, type Quote } from './api'
 import IndicatorPicker from './IndicatorPicker'
@@ -246,7 +247,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
                   <div className="grp"><b>Panels</b>
                     <label><input type="checkbox" checked={ind.showRsi} onChange={() => setInd({ showRsi: !ind.showRsi })} />RSI</label>
                     <label><input type="checkbox" checked={ind.showMacd} onChange={() => setInd({ showMacd: !ind.showMacd })} />MACD</label>
-                    <label title="Swing entry / stop / target"><input type="checkbox" checked={showLevels} onChange={() => setShowLevels(!showLevels)} />Trade levels</label>
+                    {!access.edu && <label title="Swing entry / stop / target"><input type="checkbox" checked={showLevels} onChange={() => setShowLevels(!showLevels)} />Trade levels</label>}
                   </div>
                   <div className="grp"><b>Pivots</b>
                     <select value={pivotType} onChange={(e) => setPivotType(e.target.value as PivotType | 'off')}>

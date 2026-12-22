@@ -1,3 +1,4 @@
+import { access } from './auth'
 import { useEffect, useState, type MutableRefObject } from 'react'
 import StockLogo from './StockLogo'
 import { api, type Candles, type OppRow, type OptionSummary, type SectorOverview, type SectorStocks } from './api'
@@ -44,7 +45,7 @@ export function Opportunities({ onOpen }: { onOpen: (s: string) => void }) {
                 <td>{(() => {
                   const x = opt?.items[r.symbol]
                   if (!opt) return <span className="muted">…</span>
-                  if (!opt.connected) return <span className="muted" title="Log in with Upstox in Settings">Needs Upstox</span>
+                  if (!opt.connected) return <span className="muted" title={access.admin ? 'Log in with Upstox in Settings' : undefined}>{access.admin ? 'Needs Upstox' : 'Not available'}</span>
                   if (!x) return <span className="muted">No options</span>
                   return <><span className={`badge ${x.label === 'BULLISH' ? 'buy' : x.label === 'BEARISH' ? 'sell' : 'watch'}`}>{x.label}</span><div className="muted nm">PCR {x.pcr ?? '–'} · S {x.support} · R {x.resistance}</div></>
                 })()}</td>

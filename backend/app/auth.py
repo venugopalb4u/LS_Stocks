@@ -23,7 +23,7 @@ from .db import User, adopt_legacy, engine, ensure_lists
 TOKEN_DAYS = 30
 MIN_PASSWORD = 8
 # Without a token: the health check, sign-in itself, and "is sign-in needed / is there an account yet"
-PUBLIC = {"/api/health", "/api/auth/login", "/api/auth/signup", "/api/auth/status"}
+PUBLIC = {"/api/health", "/api/auth/login", "/api/auth/signup", "/api/auth/status", "/api/pay/webhook", "/api/auth/plans"}
 # Callbacks from a broker's website (no token can be attached). They only work after a signed-in user started that login.
 PUBLIC_PREFIX_SUFFIX = ("/api/brokers/", "/callback")
 # <img> tags and plain links cannot send a header, so these GET paths also accept ?token=
@@ -177,9 +177,12 @@ SUBSCRIBABLE = ("1m", "3m", "6m")
 
 def plan_offer() -> dict:
     """What the subscribe screen shows: the paid plans, their prices (from .env) and how to pay."""
-    price = {"1m": config.price_1m, "3m": config.price_3m, "6m": config.price_6m}
-    return {"plans": [{"id": k, "label": PLANS[k][0], "days": PLANS[k][1], "price": price[k]} for k in SUBSCRIBABLE],
-            "contact": config.subscribe_contact}
+    from .payments import enabled, price_of
+    text = {"1m": config.price_1m, "3m": config.price_3m, "6m": config.price_6m}
+    # a plain number in .env shows as a rupee amount; any other text (e.g. "Rs 199 / month") is shown as typed
+    show = lambda k: f"₹{price_of(k):g}" if text[k].strip().replace(".", "", 1).isdigit() else text[k]  # noqa: E731
+    return {"plans": [{"id": k, "label": PLANS[k][0], "days": PLANS[k][1], "price": show(k), "payable": price_of(k) >= 1} for k in SUBSCRIBABLE],
+            "contact": config.subscribe_contact, "online": enabled()}
 
 
 def request_plan(username: str, plan: str, payment_ref: str = "") -> dict:
@@ -202,6 +205,7 @@ def request_plan(username: str, plan: str, payment_ref: str = "") -> dict:
 
 
 ROLES = {"admin": "Admin", "user": "User"}  # add a role here and it appears in the Users page filter
+MODES = {"education": "Education", "full": "Full features"}
 NEAR_DAYS = 7  # "near to expire": this many days or fewer left
 TABS = ("requests", "near", "active", "expired", "all")
 
@@ -217,6 +221,29 @@ def _in_tab(p: dict, tab: str) -> bool:
     if tab == "expired":
         return not sub["active"]
     return True
+
+
+def request_access(username: str) -> dict:
+    """Records that this person wants full access. Nothing unlocks: the admin grants it (after any offline arrangement)."""
+    with Session(engine) as s:
+        u = s.query(User).filter_by(username=username).first()
+        if not u:
+            raise ValueError("No such user")
+        if mode_of(u) == "full" and subscription_of(u)["permanent"]:
+            raise ValueError("You already have full access")
+        u.plan_requested = "full"
+        s.commit()
+        return profile_of(u)
+
+
+def dismiss_request(username: str) -> dict:
+    with Session(engine) as s:
+        u = s.query(User).filter_by(username=username).first()
+        if not u:
+            raise ValueError("No such user")
+        u.plan_requested, u.payment_ref = "", ""
+        s.commit()
+        return profile_of(u)
 
 
 def list_users(tab: str = "all", q: str = "", page: int = 1, size: int = 20, role: str = "") -> dict:
@@ -246,10 +273,39 @@ def list_users(tab: str = "all", q: str = "", page: int = 1, size: int = 20, rol
     return {"users": rows[(page - 1) * size: page * size], "total": len(rows), "page": page, "pages": pages, "counts": counts}
 
 
+def mode_of(u: User) -> str:
+    """Admins always have everything."""
+    return "full" if u.role == "admin" or u.mode != "education" else "education"
+
+
+def is_education(username: str) -> bool:
+    if not username:  # sign-in switched off
+        return False
+    with Session(engine) as s:
+        u = s.query(User).filter_by(username=username).first()
+        return bool(u) and mode_of(u) == "education"
+
+
+def set_mode(username: str, mode: str) -> dict:
+    if mode not in MODES:
+        raise ValueError("Mode must be education or full")
+    with Session(engine) as s:
+        u = s.query(User).filter_by(username=username).first()
+        if not u:
+            raise ValueError("No such user")
+        u.mode = mode
+        if mode == "full":  # granting full access answers any request, and reopens an account whose time had run out
+            u.plan_requested, u.payment_ref = "", ""
+            if not subscription_of(u)["active"]:
+                apply_plan(u, "free")
+        s.commit()
+        return profile_of(u)
+
+
 def profile_of(u: User) -> dict:
     return {"username": u.username, "first_name": u.first_name, "last_name": u.last_name, "mobile": u.mobile,
             "email": u.email, "member_since": u.created_at.date().isoformat() if u.created_at else "",
-            "role": u.role, "requested_plan": u.plan_requested, "payment_ref": u.payment_ref, "subscription": subscription_of(u)}
+            "role": u.role, "mode": mode_of(u), "requested_plan": u.plan_requested, "payment_ref": u.payment_ref, "subscription": subscription_of(u)}
 
 
 def update_profile(username: str, first_name: str, last_name: str, mobile: str, email: str) -> dict:
@@ -286,6 +342,7 @@ def create_user(username: str, password: str, profile: dict | None = None) -> No
             u.role = "admin"  # the first account runs the place
         else:
             apply_plan(u, config.signup_plan if config.signup_plan in PLANS else "1m")
+            u.mode = "full" if config.signup_mode == "full" else "education"
         s.add(u)
         if first:
             # everything made before accounts existed (portfolio, watchlists, alerts) becomes the first account's

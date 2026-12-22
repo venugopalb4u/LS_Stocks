@@ -48,13 +48,21 @@ class Config(BaseSettings):
     # (people must type it). Each account has its own portfolio; the watchlists and the broker session are shared.
     signup_code: str = ""
     # what a new sign-up gets: free (no expiry), 1m, 3m or 6m. The owner can change anyone's plan afterwards.
-    signup_plan: str = "trial"
+    signup_plan: str = "free"  # free = no expiry; trial (3 days), 1m, 3m, 6m lock the app when they run out
+    # what a new account sees: education (indicator explanations only) or full (signals, trade ideas, alerts).
+    # An admin switches each account on the Users page.
+    signup_mode: str = "education"
     # anyone can create an account (SIGNUP_OPEN=false closes it to everyone but the owner's create-user.cmd)
     signup_open: bool = True
     # shown on the subscribe screen; leave empty to show no price. Example: PRICE_1M="Rs 199"
     price_1m: str = ""
     price_3m: str = ""
     price_6m: str = ""
+    # Razorpay (https://dashboard.razorpay.com > Settings > API Keys; start with the Test keys). Empty = no online payment,
+    # people send a payment reference instead. The webhook secret is the one you type when you add the webhook there.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
     subscribe_contact: str = ""  # e.g. "WhatsApp 98765 43210 or pay@yourdomain.com", shown to people whose plan ended
     # Optional first account, created at start-up only while there are no accounts (or use: python -m app.users create <name>)
     admin_username: str = ""

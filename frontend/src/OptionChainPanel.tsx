@@ -1,3 +1,4 @@
+import { access } from './auth'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, type OptionChain } from './api'
 import Icon from './Icon'
@@ -55,8 +56,8 @@ export default function OptionChainPanel({ symbol, onSettings, variant = 'page' 
     return (
       <div className="infobox">
         <b>Option chain unavailable</b>
-        <div>{err}</div>
-        {/Upstox/i.test(err) && <button onClick={onSettings}>Open Settings</button>}
+        <div>{access.admin ? err : 'Option data is not available right now.'}</div>
+        {access.admin && /Upstox/i.test(err) && <button onClick={onSettings}>Open Settings</button>}
       </div>
     )
   }
@@ -77,7 +78,7 @@ export default function OptionChainPanel({ symbol, onSettings, variant = 'page' 
     <div className={`optwrap ${popup ? 'inpop' : ''}`}>
       {popup && (
         <div className="popsummary">
-          <span className={`badge ${labelClass(a.signal.label)}`}>{a.signal.label}</span>
+          {a.signal && <span className={`badge ${labelClass(a.signal.label)}`}>{a.signal.label}</span>}
           <span>PCR <b>{a.pcr ?? '–'}</b></span>
           <span>Max pain <b>{fmt(a.max_pain)}</b></span>
           <span className="up">S <b>{fmt(a.support)}</b></span>
@@ -86,21 +87,22 @@ export default function OptionChainPanel({ symbol, onSettings, variant = 'page' 
       )}
       {(!popup || more) && <div className={`optsummary ${popup ? 'inpopsum' : ''}`}>
         <div className="card">
-          <div className="cardhead"><b>OI signal</b> <span className={`badge ${labelClass(a.signal.label)}`}>{a.signal.label}</span>
+          {a.signal ? <div className="cardhead"><b>OI signal</b> <span className={`badge ${labelClass(a.signal.label)}`}>{a.signal.label}</span>
             <span className="muted">score {a.signal.score > 0 ? '+' : ''}{a.signal.score}</span></div>
+            : <div className="cardhead"><b>Open interest</b></div>}
           <div className="lvls">
             <span>PCR <b>{a.pcr ?? '–'}</b></span>
             <span>Max pain <b>{fmt(a.max_pain)}</b></span>
             <span className="up">Support <b>{fmt(a.support)}</b></span>
             <span className="down">Resistance <b>{fmt(a.resistance)}</b></span>
           </div>
-          <table className="factors"><tbody>
-            {a.signal.factors.map((f) => (
-              <tr key={f.name}><td className="fname">{f.name.replace('_', ' ')}</td>
-                <td className="fbar"><span className={`bar ${f.score >= 0 ? 'pos' : 'neg'}`} style={{ width: `${Math.abs(f.score) * 50}%`, [f.score >= 0 ? 'left' : 'right']: '50%' }} /></td>
-                <td className="ftext">{f.text}</td></tr>
-            ))}
-          </tbody></table>
+          {a.signal && <table className="factors"><tbody>
+              {a.signal.factors.map((f) => (
+                <tr key={f.name}><td className="fname">{f.name.replace('_', ' ')}</td>
+                  <td className="fbar"><span className={`bar ${f.score >= 0 ? 'pos' : 'neg'}`} style={{ width: `${Math.abs(f.score) * 50}%`, [f.score >= 0 ? 'left' : 'right']: '50%' }} /></td>
+                  <td className="ftext">{f.text}</td></tr>
+              ))}
+            </tbody></table>}
           <div className="muted hint">Total OI: calls {compact(a.totals.call_oi)} ({signed(a.totals.call_oi_change)} today), puts {compact(a.totals.put_oi)} ({signed(a.totals.put_oi_change)} today)</div>
         </div>
         <div className="card">

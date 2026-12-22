@@ -23,7 +23,8 @@ import SignalPanel from './SignalPanel'
 import ChartPane from './ChartPane'
 import { useAlerts } from './useAlerts'
 import { useTheme } from './theme'
-import { getProfile, mine, token } from './auth'
+import { access, getProfile, mine, token } from './auth'
+import LessonPanel from './LessonPanel'
 import UsersPage from './UsersPage'
 import UserMenu from './UserMenu'
 import { useQuotes } from './useQuotes'
@@ -112,6 +113,13 @@ export default function App() {
   const setShowOi = (v: boolean) => { localStorage.setItem('ls-oi-on', v ? '1' : '0'); setShowOiState(v) }
   const [chainPop, setChainPopState] = useState(() => localStorage.getItem('ls-chain-on') ? localStorage.getItem('ls-chain-on') !== '0' : window.innerWidth > 760)
   const setChainPop = (v: boolean) => { localStorage.setItem('ls-chain-on', v ? '1' : '0'); setChainPopState(v) }
+  // the floating option chain would cover one of the two charts: put it away while split, without changing the saved choice
+  const toggleSplit = () => {
+    const on = !split
+    const saved = localStorage.getItem('ls-chain-on')
+    setSplit(on)
+    setChainPopState(on ? false : saved ? saved !== '0' : window.innerWidth > 760)
+  }
   // Quick view: only the chart with its RSI / MACD panels; watchlist, side menu, drawing tools and extras are hidden (Esc leaves it)
   const [focus, setFocus] = useState(false)
   useEffect(() => {
@@ -142,6 +150,7 @@ export default function App() {
 
   useEffect(() => {
     let off = false
+    if (access.edu) return
     const load = () => api.opportunities().then((rows) => !off && setSigs(Object.fromEntries(rows.map((r) => [r.symbol, r])))).catch(() => {})
     load()
     const t = window.setInterval(load, 120000)
@@ -150,7 +159,7 @@ export default function App() {
 
   useEffect(() => {
     setAnalysis(null); setAnErr('')
-    if (!selected) return
+    if (!selected || access.edu) return
     let off = false
     api.analysis(selected).then((x) => !off && setAnalysis(x)).catch((e) => !off && setAnErr(e.message))
     return () => { off = true }
@@ -221,7 +230,7 @@ export default function App() {
   const sw = analysis?.swing
   const lt = analysis?.long_term
 
-  const rail: { id: string; icon: Parameters<typeof Icon>[0]['name']; label: string; on: boolean; go: () => void; badge?: number }[] = [
+  const allRail: { id: string; icon: Parameters<typeof Icon>[0]['name']; label: string; on: boolean; go: () => void; badge?: number }[] = [
     { id: 'watch', icon: 'watch', label: 'Watchlist', on: showWatch, go: () => setShowWatch(!showWatch) },
     { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart', go: () => { setView('chart'); setTab('chart') } },
     { id: 'options', icon: 'options', label: 'OI Analysis', on: view === 'chart' && tab === 'chart' && showOi, go: () => { const on = view === 'chart' && tab === 'chart' && showOi; setView('chart'); setTab('chart'); setShowOi(!on) } },
@@ -236,6 +245,13 @@ export default function App() {
     { id: 'settings', icon: 'gear', label: 'Settings', on: view === 'settings', go: () => setView('settings') },
     { id: 'help', icon: 'help', label: 'Help', on: view === 'help', go: () => openHelp() },
   ]
+  // education accounts have no picks, rankings or backtests (the server refuses them too)
+  // full accounts see the buy checklist first; it gives a verdict, so education accounts go straight to recording the purchase
+  const buy = (symbol: string, price?: number) => {
+    if (!access.edu) return setCheckFor({ symbol, price })
+    setBuyFor({ symbol, price, at: Date.now() }); setView('portfolio')
+  }
+  const rail = access.edu ? allRail.filter((r) => !['newopp', 'ideas', 'opps', 'backtest'].includes(r.id)) : allRail
 
   return (
     <div className="shell">
@@ -246,9 +262,9 @@ export default function App() {
         <div className="grow" />
         <div className={`feed ${marketOpen ? 'open' : ''}`} title={connected ? '' : 'Reconnecting to the API'}>
           <span className="dot" /> NSE {marketOpen ? 'open' : 'closed'}
-          <span className="muted"> · {!connected ? 'reconnecting…' : liveFeed ? `${liveFeed} real-time` : 'Yahoo ~15 min delayed'}</span>
+          <span className="muted"> · {!connected ? 'reconnecting…' : liveFeed ? `${access.admin ? `${liveFeed} ` : ''}real-time` : access.admin ? 'Yahoo ~15 min delayed' : 'delayed ~15 min'}</span>
         </div>
-        <BrokerMenu onSettings={() => setView('settings')} refreshKey={liveFeed} />
+        {access.admin && <BrokerMenu onSettings={() => setView('settings')} refreshKey={liveFeed} />}
         <button className="iconbtn" title={theme === 'light' ? 'Switch to night mode' : 'Switch to day mode'} onClick={toggleTheme}>
           <Icon name={theme === 'light' ? 'moon' : 'sun'} />
         </button>
@@ -265,7 +281,7 @@ export default function App() {
             <div className="panelhead">
               <b>Watchlists</b>
               <button className={`favbtn ${favOnly ? 'on' : ''}`} aria-pressed={favOnly} title={favOnly ? 'Showing favourites only: click to show every stock' : 'Show only your favourites (the starred stocks)'} onClick={toggleFavOnly}>{favOnly ? '★' : '☆'}</button>
-              <button className={`cmpbtn ${cmpMode ? 'on' : ''}`} title={cmpMode ? 'Stop comparing' : 'Tick 2 or 3 stocks below and compare which is the best to buy'} onClick={() => (cmpMode ? stopCmp() : setCmpMode(true))}>{cmpMode ? 'Cancel' : 'Compare'}</button>
+              {!access.edu && <button className={`cmpbtn ${cmpMode ? 'on' : ''}`} title={cmpMode ? 'Stop comparing' : 'Tick 2 or 3 stocks below and compare which is the best to buy'} onClick={() => (cmpMode ? stopCmp() : setCmpMode(true))}>{cmpMode ? 'Cancel' : 'Compare'}</button>}
               <button className="iconbtn sm" title="Close" onClick={() => setShowWatch(false)}><Icon name="close" size={16} /></button>
             </div>
             <WatchTabs lists={lists} active={activeList?.id ?? 0} onSelect={setListId} onChanged={reload} />
@@ -317,7 +333,7 @@ export default function App() {
                   <div className="wl">
                     <div>{cmpMode && <input type="checkbox" className="cmpcheck" aria-label={`Compare ${short(w.symbol)}`} checked={cmpSel.includes(w.symbol)} disabled={!cmpSel.includes(w.symbol) && cmpSel.length >= 3} title={!cmpSel.includes(w.symbol) && cmpSel.length >= 3 ? 'Three is the most: untick one first' : ''} onChange={() => toggleCmp(w.symbol)} onClick={(e) => e.stopPropagation()} />}<StockLogo symbol={w.symbol} /><b>{short(w.symbol)}</b> <span className="exch">NSE</span>
                       <button className={`star ${favs.includes(w.symbol) ? 'on' : ''}`} aria-pressed={favs.includes(w.symbol)} title={favs.includes(w.symbol) ? 'Remove from favourites' : 'Add to favourites'} onClick={(e) => { e.stopPropagation(); toggleFav(w.symbol) }} draggable={false}>{favs.includes(w.symbol) ? '★' : '☆'}</button></div>
-                    <div className="badges"><Badge s={sigs[w.symbol]?.swing} /><Badge s={sigs[w.symbol]?.long_term} long /></div>
+                    {!access.edu && <div className="badges"><Badge s={sigs[w.symbol]?.swing} /><Badge s={sigs[w.symbol]?.long_term} long /></div>}
                   </div>
                   <div className="wr"><Price q={quotes[w.symbol]} /></div>
                   <button className="x" title="Remove" onClick={(e) => { e.stopPropagation(); api.remove(w.symbol, activeList?.id).then(reload) }}>×</button>
@@ -332,13 +348,13 @@ export default function App() {
                 </li>
               )}
             </ul>
-            <div className="foot">{liveFeed ? `Real-time prices via ${liveFeed}.` : 'Prices via Yahoo Finance, delayed ~15 min.'} Not financial advice.</div>
+            <div className="foot">{liveFeed ? `Real-time prices${access.admin ? ` via ${liveFeed}` : ''}.` : `Prices${access.admin ? ' via Yahoo Finance' : ''}, delayed ~15 min.`} Not financial advice.</div>
           </aside>
         )}
         {(showWatch || view === 'newopp') && <WatchResizer folded={(view === 'ideas' || view === 'sectors') && ideasFilters} />}
 
         <main className="center">
-          {view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor ? `${buyFor.symbol}:${buyFor.at ?? ''}` : ''} prefill={buyFor} onOpen={open} onCheck={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
+          {view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor ? `${buyFor.symbol}:${buyFor.at ?? ''}` : ''} prefill={buyFor} onOpen={open} onCheck={buy} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'ideas' ? <div className="scrollarea"><IdeasPage onFilters={setIdeasFilters} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'opps' ? <div className="scrollarea"><Opportunities onOpen={open} /></div>
             : view === 'sectors' ? <div className="scrollarea"><Sectors onFilters={setIdeasFilters} onOpen={open} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
@@ -363,7 +379,7 @@ export default function App() {
                     </button>
                   )}
                   {!focus && !selected.startsWith('^') && (
-                    <button className="splitbtn buybtn" title="Record shares you bought of this stock" onClick={() => setCheckFor({ symbol: selected, price: q?.price })}>+ Buy</button>
+                    <button className="splitbtn buybtn" title="Add shares you hold of this stock to your portfolio" onClick={() => buy(selected, q?.price)}>+ Add</button>
                   )}
                   {(!headOpen || focus) && <Price q={q} />}
                   <button className="arrowbtn" title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'} onClick={toggleHead}>{headOpen ? '▴' : '▾'}</button>
@@ -373,7 +389,7 @@ export default function App() {
                     </button>
                   )}
                   {tab === 'chart' && !focus && (
-                    <button className={`splitbtn ${split ? 'on' : ''}`} onClick={() => setSplit(!split)} title="Two charts side by side, each with its own timeframe">
+                    <button className={`splitbtn ${split ? 'on' : ''}`} onClick={toggleSplit} title="Two charts side by side, each with its own timeframe">
                       {split ? 'Single chart' : 'Split chart'}
                     </button>
                   )}
@@ -403,12 +419,12 @@ export default function App() {
                     {split && <SplitDivider />}
                     {split && (
                       <ChartPane symbol={selected} quote={q} levels={sw?.levels} theme={theme} marketOpen={marketOpen}
-                        cache={candleCache} defaultInterval="15m" compact onClose={() => setSplit(false)} />
+                        cache={candleCache} defaultInterval="15m" compact onClose={toggleSplit} />
                     )}
                   </div>
                 )}
                 {tab === 'chart' && showOi && !focus && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} onHelp={() => openHelp('12-option-chain-and-oi-analysis')} />}
-                {tab === 'overview' && <div className="scrollarea"><SignalPanel symbol={selected} a={analysis} err={anErr} /></div>}
+                {tab === 'overview' && <div className="scrollarea">{access.edu ? <LessonPanel symbol={selected} /> : <SignalPanel symbol={selected} a={analysis} err={anErr} />}</div>}
               </>
             )}
         </main>

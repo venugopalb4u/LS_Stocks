@@ -1,3 +1,4 @@
+import { access } from './auth'
 import { useState } from 'react'
 import { api, type AlertItem } from './api'
 
@@ -34,19 +35,19 @@ export default function AlertsPage({ items, unread, markRead, reload, onOpen }: 
       <div className="pagehead">
         <h2>Alerts</h2>
         <div className="row">
-          <button disabled={!!busy} onClick={() => run('scan', async () => {
+          {!access.edu && <><button disabled={!!busy} onClick={() => run('scan', async () => {
             const r = await api.scanNow()
             return r.created ? `${r.created} new alert(s)` : 'Scan finished: no new opportunities since the last check'
           })}>{busy === 'scan' ? 'Scanning…' : 'Scan watchlist now'}</button>
           <button disabled={!!busy} onClick={() => run('digest', async () => { await api.digestNow(); return 'Digest created' })}>
             {busy === 'digest' ? '…' : 'Send digest now'}
-          </button>
+          </button></>}
           <button disabled={!unread} onClick={markRead}>Mark all read</button>
         </div>
       </div>
       {msg && <div className="okbox">{msg}</div>}
       {err && <div className="banner">{err}</div>}
-      <div className="muted">An alert fires when a stock's signal changes to BUY or SELL, when results are close, and in the morning digest.</div>
+      <div className="muted">{access.edu ? 'In education mode you are alerted when a company in your watchlist is about to publish results.' : "An alert fires when a stock's signal changes to BUY or SELL, when results are close, and in the morning digest."}</div>
       <ul className="alerts">
         {items.length === 0 && <li className="muted">No alerts yet. They appear here, and are also sent by email/WhatsApp if you turn those on in Settings.</li>}
         {items.map((a) => (

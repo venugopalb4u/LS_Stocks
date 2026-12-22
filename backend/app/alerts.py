@@ -165,10 +165,20 @@ def to_dict(a: Alert) -> dict:
             "delivery": json.loads(a.delivery or "{}"), "is_read": a.is_read}
 
 
+SIGNAL_KINDS = ("signal", "digest")  # alerts that say what to buy or sell: never for education accounts
+
+
+def _education(user: str) -> bool:
+    from .auth import is_education
+    return is_education(user)
+
+
 # ------------------------------------------------------------------ creating alerts
 def create_alert(kind: str, title: str, body: str, *, symbol="", profile="", action="", dedupe="",
                  settings: dict | None = None, force_channels: tuple = (), user: str = "") -> dict | None:
     """Stores the alert for one account, then delivers it. Returns None when that account already has an identical one."""
+    if kind in SIGNAL_KINDS and _education(user):
+        return None
     s = settings or load_settings(user)
     with Session(engine) as db:
         if dedupe and db.query(Alert).filter(Alert.dedupe_key == dedupe, Alert.user == user).first():
@@ -206,6 +216,8 @@ def flush_queued(s: dict, user: str = "") -> int:
     n = 0
     with Session(engine) as db:
         pending = [a for a in db.query(Alert).filter(Alert.user == user).order_by(Alert.id).all() if '"queued"' in (a.delivery or "")]
+        if _education(user):
+            pending = [a for a in pending if a.kind not in SIGNAL_KINDS]
         for ch in ("email", "whatsapp"):
             mine = [a for a in pending if json.loads(a.delivery).get(ch) == "queued"]
             if not mine:

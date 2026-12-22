@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { clearServer, getServer, isApp, apiUrl } from './server'
 import AccountCard from './AccountCard'
+import { access } from './auth'
 import { withToken } from './auth'
 import { api, FieldErrors, type AlertSettings, type SettingsPayload, type BrokersInfo } from './api'
 
@@ -24,7 +25,7 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
   const [br, setBr] = useState<BrokersInfo | null>(null)
 
   useEffect(() => { api.settings().then((x) => { setP(x); setS(x.settings) }).catch((e) => setFail(e.message)) }, [])
-  useEffect(() => { api.brokers().then(setBr).catch(() => {}) }, [])
+  useEffect(() => { if (access.admin) api.brokers().then(setBr).catch(() => {}) }, [])
 
   if (!s || !p) return <div className="page muted">{fail || 'Loading…'}</div>
   const set = (fn: (d: AlertSettings) => void) => { const d = structuredClone(s); fn(d); setS(d); setSaved('') }
@@ -60,7 +61,7 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
         </div>
       )}
 
-      <section className="box">
+      {access.admin && <section className="box">
         <h3>Broker login: live prices</h3>
         <div className="muted">Log in with your broker account and the app uses it for real-time prices and today's candles. Tokens expire each morning, so log in again daily.</div>
         {brokerMsg.ok && <div className="okbox">{brokerMsg.ok}</div>}
@@ -90,16 +91,18 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
             )}
           </div>
         ))}
-      </section>
+      </section>}
 
       <section className="box">
         <h3>What to alert on</h3>
+        {!access.edu && <>
         <label className="chk"><input type="checkbox" checked={s.profiles.swing} onChange={(e) => set((d) => { d.profiles.swing = e.target.checked })} /> Swing signals (3–15 days)</label>
         <label className="chk"><input type="checkbox" checked={s.profiles.long_term} onChange={(e) => set((d) => { d.profiles.long_term = e.target.checked })} /> Long-term signals</label>
+        </>}
         <div className="grid2">
-          <Field label="Minimum confidence (%)" err={errs.min_confidence} hint="Only alert when this much of the signal weight agrees">
+          {!access.edu && <Field label="Minimum confidence (%)" err={errs.min_confidence} hint="Only alert when this much of the signal weight agrees">
             <input className={bad('min_confidence')} value={s.min_confidence} onChange={(e) => set((d) => { d.min_confidence = e.target.value as unknown as number })} />
-          </Field>
+          </Field>}
           <Field label="Warn about results within (days)" err={errs.earnings_days}>
             <input className={bad('earnings_days')} value={s.earnings_days} onChange={(e) => set((d) => { d.earnings_days = e.target.value as unknown as number })} />
           </Field>
@@ -138,8 +141,8 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
           <Field label="Quiet from" err={errs.quiet_start}><input className={bad('quiet_start')} value={s.quiet.start} onChange={(e) => set((d) => { d.quiet.start = e.target.value })} /></Field>
           <Field label="Quiet until" err={errs.quiet_end}><input className={bad('quiet_end')} value={s.quiet.end} onChange={(e) => set((d) => { d.quiet.end = e.target.value })} /></Field>
         </div>
-        <label className="chk"><input type="checkbox" checked={s.digest.enabled} onChange={(e) => set((d) => { d.digest.enabled = e.target.checked })} /> Morning digest on weekdays</label>
-        <Field label="Digest time (IST)" err={errs.digest_time}><input className={bad('digest_time')} value={s.digest.time} onChange={(e) => set((d) => { d.digest.time = e.target.value })} /></Field>
+        {!access.edu && <label className="chk"><input type="checkbox" checked={s.digest.enabled} onChange={(e) => set((d) => { d.digest.enabled = e.target.checked })} /> Morning digest on weekdays</label>}
+        {!access.edu && <Field label="Digest time (IST)" err={errs.digest_time}><input className={bad('digest_time')} value={s.digest.time} onChange={(e) => set((d) => { d.digest.time = e.target.value })} /></Field>}
       </section>
 
       {fail && <div className="banner">{fail}</div>}

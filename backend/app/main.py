@@ -1,4 +1,5 @@
 ﻿import asyncio
+import re
 import time
 from urllib.parse import quote
 from contextlib import asynccontextmanager
@@ -12,11 +13,12 @@ from sqlalchemy.orm import Session
 from concurrent.futures import ThreadPoolExecutor
 
 from . import events as events_mod
-from . import indicators, market, news as news_mod, sectors
+from . import indicators, lesson, market, news as news_mod, sectors
 from . import alerts as alerts_mod, auth, backtest, brokers, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
 from .analysis import analyze
 from .portfolio import router as portfolio_router
 from .logos import router as logo_router
+from .payments import list_payments, router as pay_router
 from .config import config
 from .db import Alert, WatchItem, WatchList, WatchMember, engine, ensure_lists, init_db, user_symbols
 
@@ -35,8 +37,15 @@ app = FastAPI(title="LS Stocks API", docs_url=None if config.auth_required else 
               openapi_url=None if config.auth_required else "/api/openapi.json", lifespan=lifespan)
 app.include_router(portfolio_router)
 app.include_router(logo_router)
+app.include_router(pay_router)
 # an account whose subscription ended can still see and fix its own account page
-ENDED_OK = {"/api/auth/me", "/api/auth/profile", "/api/auth/password", "/api/auth/plans", "/api/auth/subscribe"}
+ENDED_OK = {"/api/auth/me", "/api/auth/profile", "/api/auth/password", "/api/auth/plans", "/api/auth/subscribe", "/api/auth/request-access",
+            "/api/pay/order", "/api/pay/verify"}
+
+
+# what an education account may not call: everything that gives a verdict, levels to act on, or a list of picks
+EDU_BLOCKED = re.compile(r"^/api/(signals|ideas|analysis|backtest|options-signals|portfolio/plan|alerts/(scan|digest)|"
+                         r"new-opportunities(/.*)?|stocks/[^/]+/signals)/?$")
 
 
 @app.middleware("http")
@@ -52,7 +61,9 @@ async def require_login(request: Request, call_next):
             return JSONResponse({"detail": "Sign in required"}, status_code=401)
         request.state.user = user
         if request.url.path not in ENDED_OK and not auth.has_access(user):
-            return JSONResponse({"detail": "Your subscription has ended", "code": "subscription_ended"}, status_code=402)
+            return JSONResponse({"detail": "Your access has ended", "code": "subscription_ended"}, status_code=402)
+        if EDU_BLOCKED.match(request.url.path) and auth.is_education(user):
+            return JSONResponse({"detail": "Not available in education mode", "code": "education_mode"}, status_code=403)
     return await call_next(request)
 
 
@@ -161,6 +172,17 @@ def auth_subscribe(body: SubscribeBody, request: Request):
         raise HTTPException(422, str(e))
 
 
+@app.post("/api/auth/request-access")
+def auth_request_access(request: Request):
+    user = getattr(request.state, "user", None)
+    if not user:
+        raise HTTPException(409, "Sign-in is switched off")
+    try:
+        return auth.request_access(user)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 def _admin(request: Request) -> str:
     user = getattr(request.state, "user", None)
     if not user or not auth.is_admin(user):
@@ -184,11 +206,39 @@ def admin_users(request: Request, tab: str = "all", q: str = "", page: int = 1, 
             **auth.list_users(tab, q, page, size, role)}
 
 
+@app.get("/api/admin/payments")
+def admin_payments(request: Request):
+    _admin(request)
+    return list_payments()
+
+
 @app.put("/api/admin/users/{username}/plan")
 def admin_plan(username: str, body: PlanBody, request: Request):
     _admin(request)
     try:
         return auth.set_plan(username, body.plan, body.extend)
+    except ValueError as e:
+        raise HTTPException(404 if "No such" in str(e) else 422, str(e))
+
+
+class ModeBody(BaseModel):
+    mode: str
+
+
+@app.delete("/api/admin/users/{username}/request")
+def admin_dismiss(username: str, request: Request):
+    _admin(request)
+    try:
+        return auth.dismiss_request(username)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.put("/api/admin/users/{username}/mode")
+def admin_mode(username: str, body: ModeBody, request: Request):
+    _admin(request)
+    try:
+        return auth.set_mode(username, body.mode)
     except ValueError as e:
         raise HTTPException(404 if "No such" in str(e) else 422, str(e))
 
@@ -461,6 +511,16 @@ def sector_overview():
 
 
 # ---------- signals ----------
+@app.get("/api/stocks/{symbol}/lesson")
+def stock_lesson(symbol: str):
+    """Plain explanations of each indicator and its current reading (no verdict). Used by education accounts."""
+    symbol = symbol.upper()
+    df = market.fetch_history(symbol, "1d")
+    if df.empty:
+        raise HTTPException(404, f"No data for {symbol}")
+    return {"symbol": symbol, "name": market.display_name(symbol), "items": lesson.lessons(df)}
+
+
 @app.get("/api/stocks/{symbol}/signals")
 def stock_signals(symbol: str):
     return analyze(symbol.upper())
@@ -529,8 +589,11 @@ def stock_analysis(symbols: str = Query("")):
 def list_alerts(request: Request, limit: int = 100):
     user = _me(request)
     with Session(engine) as db:
-        rows = db.query(Alert).filter(Alert.user == user).order_by(Alert.id.desc()).limit(min(limit, 500)).all()
-        unread = db.query(Alert).filter(Alert.user == user, Alert.is_read == False).count()  # noqa: E712
+        mine = db.query(Alert).filter(Alert.user == user)
+        if auth.is_education(user):  # signals from a time with full access stay out of sight
+            mine = mine.filter(Alert.kind.notin_(alerts_mod.SIGNAL_KINDS))
+        rows = mine.order_by(Alert.id.desc()).limit(min(limit, 500)).all()
+        unread = mine.filter(Alert.is_read == False).count()  # noqa: E712
         return {"unread": unread, "items": [alerts_mod.to_dict(a) for a in rows]}
 
 
@@ -624,6 +687,12 @@ def brokers_status():
     return {"active": act.NAME if act else None, "brokers": brokers.statuses()}
 
 
+def _broker_admin(request: Request) -> None:
+    """The broker session is shared by everyone, so only an admin may log in, switch or disconnect it."""
+    if config.auth_required:
+        _admin(request)
+
+
 def _broker(name: str):
     try:
         return brokers.get(name)
@@ -635,7 +704,8 @@ _login_started: dict[str, float] = {}  # broker -> until when a callback from it
 
 
 @app.get("/api/brokers/{name}/login")
-def broker_login(name: str):
+def broker_login(name: str, request: Request):
+    _broker_admin(request)
     b = _broker(name)
     if not b.configured():
         raise HTTPException(422, f"Add {b.status()['needs']} to backend/.env, then restart the API")
@@ -662,7 +732,8 @@ def broker_callback(name: str, request: Request):
 
 
 @app.post("/api/brokers/{name}/use", status_code=204)
-def broker_use(name: str):
+def broker_use(name: str, request: Request):
+    _broker_admin(request)
     b = _broker(name)
     if not b.connected():
         raise HTTPException(409, f"{b.LABEL} is not connected. Log in first.")
@@ -671,7 +742,8 @@ def broker_use(name: str):
 
 
 @app.post("/api/brokers/{name}/disconnect", status_code=204)
-def broker_disconnect(name: str):
+def broker_disconnect(name: str, request: Request):
+    _broker_admin(request)
     _broker(name).disconnect()
     market._cache.clear()
 
@@ -743,15 +815,17 @@ def option_expiries(symbol: str):
 
 
 @app.get("/api/options/{symbol}/chain")
-def option_chain(symbol: str, expiry: str | None = None):
+def option_chain(symbol: str, request: Request, expiry: str | None = None):
     symbol = symbol.upper()
     try:
         expiry = expiry or options_mod.fetch_expiries(symbol)[0]
         chain = options_mod.fetch_chain(symbol, expiry)
     except options_mod.OptionsUnavailable as e:
         raise HTTPException(409, str(e))
-    return {"symbol": symbol, "expiry": expiry, "rows": options_mod.table_rows(chain),
-            "analysis": options_mod.oi_signals(chain, _price_change(symbol))}
+    analysis = options_mod.oi_signals(chain, _price_change(symbol))
+    if auth.is_education(_me(request)):
+        analysis = {**analysis, "signal": None}  # open interest figures stay; the bullish/bearish verdict does not
+    return {"symbol": symbol, "expiry": expiry, "rows": options_mod.table_rows(chain), "analysis": analysis}
 
 
 @app.get("/api/options-signals")

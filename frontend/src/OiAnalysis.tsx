@@ -1,3 +1,4 @@
+import { access } from './auth'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type OptionChain } from './api'
 import { oiSummary } from './oiLevels'
@@ -119,7 +120,7 @@ export default function OiAnalysis({ symbol, onClose, onSettings, onHelp }: { sy
         <button className="iconbtn sm" title="Close OI analysis" onClick={onClose}>×</button>
       </div>
       {err ? (
-        <div className="infobox"><b>OI analysis unavailable</b><div>{err}</div>{/Upstox/i.test(err) && <button onClick={onSettings}>Open Settings</button>}</div>
+        <div className="infobox"><b>OI analysis unavailable</b><div>{access.admin ? err : 'Option data is not available right now.'}</div>{access.admin && /Upstox/i.test(err) && <button onClick={onSettings}>Open Settings</button>}</div>
       ) : (
         <div ref={wrap} className="oichart">
           {!d ? <div className="muted oiload">Loading option data…</div> : (

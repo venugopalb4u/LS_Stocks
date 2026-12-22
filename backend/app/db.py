@@ -29,6 +29,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(10), default="user", server_default="user")
     # plan: free (no expiry) | 1m | 3m | 6m | ended. plan_expires is UTC and empty for free
     plan: Mapped[str] = mapped_column(String(10), default="free", server_default="free")
+    # education: indicator explanations only, no BUY/SELL, levels, ideas or signal alerts. full: everything
+    mode: Mapped[str] = mapped_column(String(10), default="full", server_default="full")
     plan_requested: Mapped[str] = mapped_column(String(10), default="", server_default="")  # plan asked for on the subscribe screen
     payment_ref: Mapped[str] = mapped_column(String(80), default="", server_default="")  # what the person typed as proof of payment
     plan_started: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -115,7 +117,7 @@ def init_db() -> None:
         for col, size in (("first_name", 60), ("last_name", 60), ("mobile", 20), ("email", 120)):
             if ucols and col not in ucols:
                 c.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col} VARCHAR({size}) NOT NULL DEFAULT ''")
-        for col, ddl in (("plan_requested", "VARCHAR(10) NOT NULL DEFAULT ''"), ("payment_ref", "VARCHAR(80) NOT NULL DEFAULT ''"), ("role", "VARCHAR(10) NOT NULL DEFAULT 'user'"), ("plan", "VARCHAR(10) NOT NULL DEFAULT 'free'"),
+        for col, ddl in (("mode", "VARCHAR(10) NOT NULL DEFAULT 'full'"), ("plan_requested", "VARCHAR(10) NOT NULL DEFAULT ''"), ("payment_ref", "VARCHAR(80) NOT NULL DEFAULT ''"), ("role", "VARCHAR(10) NOT NULL DEFAULT 'user'"), ("plan", "VARCHAR(10) NOT NULL DEFAULT 'free'"),
                          ("plan_started", "DATETIME"), ("plan_expires", "DATETIME")):
             if ucols and col not in ucols:  # accounts that already exist keep free, permanent access
                 c.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
@@ -143,6 +145,15 @@ def init_db() -> None:
         first_user = s.query(User).order_by(User.id).first()
         if first_user and s.query(User).filter(User.role == "admin").count() == 0:
             first_user.role = "admin"
+            s.commit()
+        # once only: there is no timed free trial any more. Whoever was on one keeps basic (education) access with no expiry.
+        # Recorded in kv so that a later restart never overrides what the admin has since chosen for them
+        if not s.get(KV, "trials_to_free"):
+            trials = s.query(User).filter(User.plan == "trial", User.role != "admin")
+            if not s.get(KV, "trials_to_education"):  # not yet moved to education by the earlier one-time step
+                trials.update({"mode": "education"})
+            trials.update({"plan": "free", "plan_started": None, "plan_expires": None})
+            s.add(KV(key="trials_to_free", value="done"))
             s.commit()
         # an upgrade where accounts already exist: whatever has no owner yet goes to the earliest account
         from .config import config
