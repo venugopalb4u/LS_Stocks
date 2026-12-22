@@ -1072,3 +1072,8 @@ button.tile:hover { filter: brightness(1.12); }
 .logo { gap: 8px; }
 .lsmark { padding: 0; background: none; height: 22px; }
 .lsmark img { height: 24px; width: auto; display: block; opacity: .9; }
+/* sign-in and setup forms: clearly visible boxes (white / dark field colour, a real border, a focus ring, readable placeholder) */
+.serversetup input { background: var(--field); border: 1.5px solid var(--field-bd); color: var(--text); }
+.serversetup input::placeholder { color: var(--muted); opacity: .75; }
+.serversetup input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+.serversetup input.bad { border-color: var(--red, #e5484d); }

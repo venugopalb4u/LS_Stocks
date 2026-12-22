@@ -47,28 +47,28 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
       {up && (<>
         <div className="row2">
           <label className="field"><span className="flabel">First name</span>
-            <input className={errs.first_name ? 'bad' : ''} value={prof.first_name} autoComplete="given-name" onChange={(e) => setP('first_name', e.target.value)} />
+            <input className={errs.first_name ? 'bad' : ''} value={prof.first_name} placeholder="First name" autoComplete="given-name" onChange={(e) => setP('first_name', e.target.value)} />
             {errs.first_name && <span className="fielderr">{errs.first_name}</span>}</label>
           <label className="field"><span className="flabel">Last name</span>
-            <input className={errs.last_name ? 'bad' : ''} value={prof.last_name} autoComplete="family-name" onChange={(e) => setP('last_name', e.target.value)} />
+            <input className={errs.last_name ? 'bad' : ''} value={prof.last_name} placeholder="Last name" autoComplete="family-name" onChange={(e) => setP('last_name', e.target.value)} />
             {errs.last_name && <span className="fielderr">{errs.last_name}</span>}</label>
         </div>
         <label className="field"><span className="flabel">Mobile number</span>
-          <input className={errs.mobile ? 'bad' : ''} type="tel" value={prof.mobile} autoComplete="tel" onChange={(e) => setP('mobile', e.target.value)} />
+          <input className={errs.mobile ? 'bad' : ''} type="tel" value={prof.mobile} placeholder="10-digit mobile number" autoComplete="tel" onChange={(e) => setP('mobile', e.target.value)} />
           {errs.mobile && <span className="fielderr">{errs.mobile}</span>}</label>
         <label className="field"><span className="flabel">Email address</span>
-          <input className={errs.email ? 'bad' : ''} type="email" value={prof.email} autoComplete="email" autoCapitalize="none" spellCheck={false} onChange={(e) => setP('email', e.target.value)} />
+          <input className={errs.email ? 'bad' : ''} type="email" value={prof.email} placeholder="you@example.com" autoComplete="email" autoCapitalize="none" spellCheck={false} onChange={(e) => setP('email', e.target.value)} />
           {errs.email && <span className="fielderr">{errs.email}</span>}</label>
       </>)}
       <label className="field">
         <span className="flabel">Username</span>
-        <input className={errs.user ? 'bad' : ''} value={user} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        <input className={errs.user ? 'bad' : ''} value={user} placeholder="Your username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
           onChange={(e) => { setUser(e.target.value); setErrs({}) }} />
         {errs.user && <span className="fielderr">{errs.user}</span>}
       </label>
       <label className="field">
         <span className="flabel">{up ? 'Password (8 or more characters)' : 'Password'}</span>
-        <input className={errs.pw ? 'bad' : ''} type="password" value={pw} autoComplete={up ? 'new-password' : 'current-password'}
+        <input className={errs.pw ? 'bad' : ''} type="password" value={pw} placeholder={up ? 'At least 8 characters' : 'Your password'} autoComplete={up ? 'new-password' : 'current-password'}
           onChange={(e) => { setPw(e.target.value); setErrs({}) }} />
         {errs.pw && <span className="fielderr">{errs.pw}</span>}
       </label>
