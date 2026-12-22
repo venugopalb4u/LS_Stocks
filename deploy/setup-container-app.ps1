@@ -69,7 +69,7 @@ $api = "https://$fqdn"
 $authSecret = -join ((1..64) | ForEach-Object { '{0:x}' -f (Get-Random -Max 16) })
 $have = Quiet { az containerapp secret list -n $AppName -g $ResourceGroup --query "[?name=='auth-secret'].name | [0]" -o tsv }
 $secrets = @("database-url=$NeonUrl")
-if (-not $have) { $secrets += "auth-secret=$authSecret" }
+if (-not $have -or $have -eq "None") { $secrets += "auth-secret=$authSecret" }  # the CLI prints "None" for no match
 az containerapp secret set -n $AppName -g $ResourceGroup --secrets $secrets -o none
 $vars = @("DATABASE_URL=secretref:database-url", "AUTH_SECRET=secretref:auth-secret", "DB_SCHEMA=$DbSchema", "AUTH_REQUIRED=true",
           "CORS_ORIGINS=$Site", "API_URL=$api", "DATA_DIR=/tmp/lsdata")
@@ -81,6 +81,7 @@ if (Test-Path $envFile) {
 }
 # (the container keeps the placeholder image until the build exists; the settings apply to the next revision)
 az containerapp update -n $AppName -g $ResourceGroup --set-env-vars $vars -o none
+if ($LASTEXITCODE -ne 0) { throw "Could not set the app's settings (see the error above)." }
 
 # ---- 2. GitHub: the secrets the workflow uses, as LS Nursery does ----
 $subId = az account show --query id -o tsv
