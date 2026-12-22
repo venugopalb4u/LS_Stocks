@@ -1,4 +1,5 @@
 import { access } from './auth'
+import Icon from './Icon'
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { api, type Candles, type ChartEvents, type PivotType, type Quote } from './api'
 import IndicatorPicker from './IndicatorPicker'
@@ -64,6 +65,9 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   const [picker, setPicker] = useState(false)
   // ▴/▾ collapses the whole control bar to just the timeframes, giving the chart more room
   // the controls start minimised on every chart; open them with the arrow. A main chart remembers your choice, a popup chart always starts minimised
+  // on a phone the controls are always one slim row of icons (the chart needs the room)
+  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 760px)').matches)
+  useEffect(() => { const m = window.matchMedia('(max-width: 760px)'); const f = () => setPhone(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   const [barOpen, setBarOpen] = useState(() => !startClean && localStorage.getItem('ls-bar-open2') === '1')
   const toggleBar = () => setBarOpen((o) => { if (!startClean) localStorage.setItem('ls-bar-open2', o ? '0' : '1'); return !o })
   const [extras, setExtrasState] = useState<ExtraInd[]>(() => (startClean ? loadExtras().map((x) => ({ ...x, shown: false })) : L?.extras ?? loadExtras()))
@@ -200,20 +204,30 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   return (
     <div className="fillcol pane">
       <div className="toolbar">
-        <button className="arrowbtn" title={barOpen ? 'Minimise the chart controls (more room for the chart)' : 'Show the chart controls: timeframes, Candles / Line, Indicators, ƒx, Clean and Save'} onClick={toggleBar}>{barOpen ? '▴' : '▾'}</button>
+        {!phone && <button className="arrowbtn" title={barOpen ? 'Minimise the chart controls (more room for the chart)' : 'Show the chart controls: timeframes, Candles / Line, Indicators, ƒx, Clean and Save'} onClick={toggleBar}>{barOpen ? '▴' : '▾'}</button>}
         {onClose && <button className="iconbtn sm" title="Close this chart" onClick={onClose}>×</button>}
-        {!barOpen && <span className="muted barsummary" title="Open the controls with the arrow to change these">{INTERVAL_LABEL[interval]} · {chartType === 'line' ? 'Line' : 'Candles'}</span>}
-        {barOpen && (
+        {!barOpen && !phone && <span className="muted barsummary" title="Open the controls with the arrow to change these">{INTERVAL_LABEL[interval]} · {chartType === 'line' ? 'Line' : 'Candles'}</span>}
+        {(barOpen || phone) && (
           <>
+            {phone ? (
+              <select className="tfsel" value={interval} title="Timeframe" onChange={(e) => { setIntervalSel(e.target.value as typeof interval); setRange(null) }}>
+                {INTERVALS.map((i) => <option key={i} value={i}>{INTERVAL_LABEL[i]}</option>)}
+              </select>
+            ) : (
             <div className="seg">
               {INTERVALS.map((i) => <button key={i} className={i === interval ? 'on' : ''} onClick={() => { setIntervalSel(i); setRange(null) }}>{INTERVAL_LABEL[i]}</button>)}
             </div>
+            )}
+            {phone ? (
+              <div className="seg"><button className="on" title={chartType === 'line' ? 'Line chart: tap for candles' : 'Candles: tap for a line chart'} onClick={() => setChartType(chartType === 'line' ? 'candles' : 'line')}><Icon name={chartType === 'line' ? 'linechart' : 'candles'} size={17} /></button></div>
+            ) : (
             <div className="seg">
               <button className={chartType === 'candles' ? 'on' : ''} onClick={() => setChartType('candles')}>Candles</button>
               <button className={chartType === 'line' ? 'on' : ''} onClick={() => setChartType('line')}>Line</button>
             </div>
+            )}
             <div className="menuwrap" ref={menuRef}>
-              <div className="seg"><button className={menu ? 'on' : ''} onClick={() => setMenu(!menu)} title="Choose what is drawn on the chart">Indicators{activeCount ? ` (${activeCount})` : ''} ▾</button></div>
+              <div className="seg"><button className={menu ? 'on' : ''} onClick={() => setMenu(!menu)} title="Choose what is drawn on the chart">{phone ? <><Icon name="indicators" size={17} />{activeCount ? <sup className="cnt">{activeCount}</sup> : null}</> : <>Indicators{activeCount ? ` (${activeCount})` : ''} ▾</>}</button></div>
               {menu && (
                 <div className="indmenu">
                   <div className="grp"><b>Lines</b>
@@ -267,13 +281,13 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
               )}
             </div>
             <div className="seg">
-              <button className={picker ? 'on' : ''} onClick={() => setPicker(!picker)} title="Search and add more indicators (Supertrend, VWAP, Stochastic, ADX ...)">ƒx{extras.length ? ` (${extras.length})` : ''}</button>
+              <button className={picker ? 'on' : ''} onClick={() => setPicker(!picker)} title="Search and add more indicators (Supertrend, VWAP, Stochastic, ADX ...)">ƒx{extras.length ? (phone ? <sup className="cnt">{extras.length}</sup> : ` (${extras.length})`) : ''}</button>
             </div>
             <div className="seg">
-              <button className={isClean ? 'on' : ''} onClick={cleanChart} title="Selecting it clears every indicator, pivot and level (only price, volume, trend line, ZigZag and range stay). It lights up while the chart is clean and goes off by itself as soon as you add one back.">Clean</button>
-              <button className={saved ? 'on' : ''} onClick={saveLayout} title="Save your indicator setup (chart type, averages, pivots, ZigZag, range, RSI/MACD and extra indicators) so charts open like this next time. The timeframe is not saved: charts always open on 1D and 6M.">{saved ? '✓ Saved' : 'Save'}</button>
+              <button className={isClean ? 'on' : ''} onClick={cleanChart} title="Selecting it clears every indicator, pivot and level (only price, volume, trend line, ZigZag and range stay). It lights up while the chart is clean and goes off by itself as soon as you add one back.">{phone ? <Icon name="eraser" size={17} /> : 'Clean'}</button>
+              <button className={saved ? 'on' : ''} onClick={saveLayout} title="Save your indicator setup (chart type, averages, pivots, ZigZag, range, RSI/MACD and extra indicators) so charts open like this next time. The timeframe is not saved: charts always open on 1D and 6M.">{phone ? <Icon name={saved ? 'plus' : 'save'} size={17} /> : saved ? '✓ Saved' : 'Save'}</button>
             </div>
-            {onHelp && <div className="seg"><button onClick={() => onHelp('5-indicators-menu')} title="Open the guide: what every chart button and line means">?</button></div>}
+            {onHelp && !phone && <div className="seg"><button onClick={() => onHelp('5-indicators-menu')} title="Open the guide: what every chart button and line means">?</button></div>}
           </>
         )}
       </div>

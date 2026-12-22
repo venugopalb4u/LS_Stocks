@@ -38,7 +38,7 @@ export default function ChartPopup({ symbol, header, actions, levels, startClean
 
   return (
     <div className="modalback" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div ref={ref} className="modalbox" style={{ left: pos.x, top: pos.y, width: size.w, height: size.h }} role="dialog" aria-label={`${short(symbol)} chart`}>
+      <div ref={ref} className="modalbox chartpop" style={{ left: pos.x, top: pos.y, width: size.w, height: size.h }} role="dialog" aria-label={`${short(symbol)} chart`}>
         <div className="modalhead" {...handle} title="Drag to move; resize from the bottom-right corner">
           <b>{short(symbol)}</b>{header}
           <div className="grow" />

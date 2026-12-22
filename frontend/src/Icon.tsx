@@ -18,6 +18,11 @@ const P: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  indicators: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
+  save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',
+  eraser: 'M4 17l9-11 7 6-6 7H8zM9 21h11',
+  candles: 'M7 4v3M7 17v3M5 7h4v10H5zM17 3v4M17 15v5M15 7h4v8h-4z',
+  linechart: 'M3 17l5-6 4 3 8-9',
   help: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 114 2c-.8.6-1.5 1-1.5 2M12 17v.01',
 }
 

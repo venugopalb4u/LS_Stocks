@@ -111,7 +111,7 @@ export default function App() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [anErr, setAnErr] = useState('')
   // ▴/▾ hides the price and signal band above the chart to give the chart more room
-  const [headOpen, setHeadOpen] = useState(() => localStorage.getItem('ls-head-open') !== '0')
+  const [headOpen, setHeadOpen] = useState(() => localStorage.getItem('ls-head-open') !== '0' && !window.matchMedia('(max-width: 760px)').matches)
   const toggleHead = () => setHeadOpen((o) => { localStorage.setItem('ls-head-open', o ? '0' : '1'); return !o })
   // floating option chain over the chart: on by default, and the on/off switch is remembered
   const [showOi, setShowOiState] = useState(() => localStorage.getItem('ls-oi-on') === '1') // OI analysis under the chart
@@ -395,7 +395,7 @@ export default function App() {
                   {!offNse(selected) && <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Option Chain</button>}
                   <div className="grow" />
                   {tab === 'chart' && (
-                    <button className={`splitbtn ${focus ? 'on' : ''}`} onClick={() => setFocus(!focus)} title={focus ? 'Show the watchlist, side menu and tools again (Esc)' : 'Quick view: hide the watchlist, side menu and drawing tools and keep only the chart with RSI and MACD'}>
+                    <button className={`splitbtn mhide ${focus ? 'on' : ''}`} onClick={() => setFocus(!focus)} title={focus ? 'Show the watchlist, side menu and tools again (Esc)' : 'Quick view: hide the watchlist, side menu and drawing tools and keep only the chart with RSI and MACD'}>
                       {focus ? 'Exit quick view' : 'Quick view'}
                     </button>
                   )}
@@ -405,16 +405,16 @@ export default function App() {
                   {(!headOpen || focus) && <Price q={q} />}
                   <button className="arrowbtn" title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'} onClick={toggleHead}>{headOpen ? '▴' : '▾'}</button>
                   {tab === 'chart' && !focus && !offNse(selected) && (
-                    <button className={`splitbtn ${chainPop ? 'on' : ''}`} onClick={() => setChainPop(!chainPop)} title="Show or hide the floating option chain over the chart">
+                    <button className={`splitbtn mhide ${chainPop ? 'on' : ''}`} onClick={() => setChainPop(!chainPop)} title="Show or hide the floating option chain over the chart">
                       Option chain: {chainPop ? 'On' : 'Off'}
                     </button>
                   )}
                   {tab === 'chart' && !focus && (
-                    <button className={`splitbtn ${split ? 'on' : ''}`} onClick={toggleSplit} title="Two charts side by side, each with its own timeframe">
+                    <button className={`splitbtn mhide ${split ? 'on' : ''}`} onClick={toggleSplit} title="Two charts side by side, each with its own timeframe">
                       {split ? 'Single chart' : 'Split chart'}
                     </button>
                   )}
-                  <div className="sym"><StockLogo symbol={selected} /><h1>{short(selected)}</h1><span className="exch">{exchangeOf(selected)}</span><span className="muted nmx">{name}</span></div>
+                  <div className="sym"><StockLogo symbol={selected} /><h1>{short(selected)}</h1><span className="exch">{exchangeOf(selected)}</span><span className="muted nmx mhide">{name}</span></div>
                 </div>
 
                 {headOpen && !focus && <div className="stockhead">
