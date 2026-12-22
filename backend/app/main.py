@@ -113,6 +113,32 @@ def auth_status():
             "signup_open": auth.signup_open(), "needs_code": bool(config.signup_code)}
 
 
+class ForgotBody(BaseModel):
+    username: str = ""
+    email: str = ""
+    code: str = ""
+    new_password: str = ""
+
+
+def _ip(request: Request) -> str:
+    return request.client.host if request.client else "?"
+
+
+@app.post("/api/auth/forgot/hint")
+def auth_forgot_hint(body: ForgotBody, request: Request):
+    return auth.forgot_hint(body.username, _ip(request))
+
+
+@app.post("/api/auth/forgot/send")
+def auth_forgot_send(body: ForgotBody, request: Request):
+    return auth.forgot_send(body.username, body.email, _ip(request))
+
+
+@app.post("/api/auth/forgot/reset")
+def auth_forgot_reset(body: ForgotBody, request: Request):
+    return auth.forgot_reset(body.username, body.code, body.new_password, _ip(request))
+
+
 @app.post("/api/auth/login")
 def auth_login(body: LoginBody, request: Request):
     return auth.login(body.username, body.password, request.client.host if request.client else "?")

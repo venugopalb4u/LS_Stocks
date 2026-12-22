@@ -43,6 +43,8 @@ The website (the `frontend` folder) is published to Azure Static Web Apps by `.g
 
 **Every release after that.** Push to `main`: a change under `backend/` builds and releases the API, a change under `frontend/` publishes the website. No script is needed.
 
+Password-reset emails need the SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, for Gmail an app password) in the server's settings. The setup script copies them from `backend/.env` into Azure; to add them later: `az containerapp secret set -n ls-stocks-api -g ls-stocks-rg --secrets "smtp-password=<app password>"` then `az containerapp update -n ls-stocks-api -g ls-stocks-rg --set-env-vars SMTP_HOST=smtp.gmail.com SMTP_PORT=465 SMTP_USER=<gmail address> SMTP_PASSWORD=secretref:smtp-password`.
+
 Optional: map `api.venustechnosoft.com` to the Container App (Azure portal, Custom domains) and put that address in the `API_URL` variable.
 
 Limits of the free tier: Neon sleeps after 5 idle minutes (wakes in about a second). The Container App scales to zero when idle (`-MinReplicas 0`, the default), so the first request after a quiet period is slow and the background alert scan does not run while it sleeps; use `-MinReplicas 1` for an always-on API (a few USD a month). The container disk is replaced on every release, so a broker login saved there is lost: use the one-year Upstox read-only token (`UPSTOX_ANALYTICS_TOKEN`), which the setup script copies from your `backend/.env` into Azure.

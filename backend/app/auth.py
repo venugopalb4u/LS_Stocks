@@ -23,7 +23,8 @@ from .db import User, adopt_legacy, engine, ensure_lists
 TOKEN_DAYS = 30
 MIN_PASSWORD = 8
 # Without a token: the health check, sign-in itself, and "is sign-in needed / is there an account yet"
-PUBLIC = {"/api/health", "/api/auth/login", "/api/auth/signup", "/api/auth/status", "/api/pay/webhook", "/api/auth/plans"}
+PUBLIC = {"/api/health", "/api/auth/login", "/api/auth/signup", "/api/auth/status", "/api/pay/webhook", "/api/auth/plans",
+          "/api/auth/forgot/hint", "/api/auth/forgot/send", "/api/auth/forgot/reset"}
 # Callbacks from a broker's website (no token can be attached). They only work after a signed-in user started that login.
 PUBLIC_PREFIX_SUFFIX = ("/api/brokers/", "/callback")
 # <img> tags and plain links cannot send a header, so these GET paths also accept ?token=
@@ -425,6 +426,97 @@ def login(username: str, password: str, ip: str) -> dict:
             raise HTTPException(401, "Wrong username or password")
         _fails.pop(key, None)
         return {"token": issue_token(u), "username": u.username}
+
+
+# ---------- forgotten password ----------
+# Passwords are stored as one-way hashes, so the old one can never be sent. Instead: the person confirms the email on the account,
+# gets a 6-digit code by email (valid 15 minutes, 5 tries), and chooses a new password with it.
+RESET_MINUTES, RESET_TRIES, RESET_SENDS_PER_HOUR = 15, 5, 3
+
+
+def mask_email(email: str) -> str:
+    """ve*****@gmail.com: the first two letters and the domain, never the whole address."""
+    local, _, domain = (email or "").partition("@")
+    return f"{local[:2]}{'*' * max(3, len(local) - 2)}@{domain}"
+
+
+def _reset_hash(username: str, code: str) -> str:
+    return hmac.new(_secret(), f"reset|{username}|{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def _throttle(key: str, limit: int, window: float = WINDOW) -> None:
+    now = time.time()
+    _fails[key] = [t for t in _fails[key] if now - t < window]
+    if len(_fails[key]) >= limit:
+        raise HTTPException(429, "Too many attempts. Wait a while and try again.")
+    _fails[key].append(now)
+
+
+def forgot_hint(username: str, ip: str) -> dict:
+    """Step 1: which email is on this account (masked)."""
+    _throttle(f"fhint|{ip}", 10)
+    with Session(engine) as s:
+        u = s.query(User).filter_by(username=(username or "").strip().lower()).first()
+        if not u:
+            raise HTTPException(404, "No account with that username")
+        if not u.email:
+            raise HTTPException(422, "This account has no email address. Ask the owner to reset your password.")
+        return {"hint": mask_email(u.email)}
+
+
+def forgot_send(username: str, email: str, ip: str) -> dict:
+    """Step 2: the full email must match the one on the account; then the code is emailed."""
+    from . import alerts  # the mail sender lives with the alerts; imported here so auth stays importable on its own
+    name = (username or "").strip().lower()
+    _throttle(f"fsend|{ip}", 10)
+    with Session(engine) as s:
+        u = s.query(User).filter_by(username=name).first()
+        if not u or not u.email:
+            raise HTTPException(404, "No account with that username")
+        if (email or "").strip().lower() != u.email.lower():
+            _throttle(f"fwrong|{name}", RESET_TRIES, 3600)
+            raise HTTPException(422, "That email does not match this account")
+        to = u.email
+    _throttle(f"fsent|{name}", RESET_SENDS_PER_HOUR, 3600)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    from .db import kv_set
+    kv_set(f"reset:{name}", json.dumps({"h": _reset_hash(name, code), "exp": time.time() + RESET_MINUTES * 60, "tries": 0}))
+    body = (f"Your LS Stocks password reset code is {code}\n\n"
+            f"Enter it on the sign-in page within {RESET_MINUTES} minutes, then choose a new password.\n"
+            "If you did not ask for this, ignore this email: your password has not changed.")
+    try:
+        alerts.send_email(to, "LS Stocks password reset code", body)
+    except RuntimeError:
+        raise HTTPException(503, "Email is not set up on this server. Ask the owner.")
+    except Exception:  # noqa: BLE001  (network, SMTP login...)
+        raise HTTPException(502, "The email could not be sent. Try again in a minute.")
+    return {"sent": True, "to": mask_email(to), "minutes": RESET_MINUTES}
+
+
+def forgot_reset(username: str, code: str, new_password: str, ip: str) -> dict:
+    """Step 3: the code plus a new password."""
+    from .db import kv_get, kv_set
+    name = (username or "").strip().lower()
+    _throttle(f"freset|{ip}", 15)
+    try:
+        saved = json.loads(kv_get(f"reset:{name}") or "null")
+    except ValueError:
+        saved = None
+    if not saved or time.time() > saved["exp"]:
+        raise HTTPException(422, "The code has expired. Ask for a new one.")
+    if saved["tries"] >= RESET_TRIES:
+        raise HTTPException(429, "Too many wrong codes. Ask for a new one.")
+    if not hmac.compare_digest(_reset_hash(name, (code or "").strip()), saved["h"]):
+        saved["tries"] += 1
+        kv_set(f"reset:{name}", json.dumps(saved))
+        raise HTTPException(422, "Wrong code")
+    try:
+        set_password(name, new_password)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    kv_set(f"reset:{name}", "null")  # a code works once
+    _fails.pop(f"fsent|{name}", None)
+    return {"ok": True}
 
 
 # ---------- sign-up ----------

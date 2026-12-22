@@ -79,6 +79,16 @@ if (Test-Path $envFile) {
   $line = Get-Content $envFile | Where-Object { $_ -match '^UPSTOX_ANALYTICS_TOKEN=.+' } | Select-Object -First 1
   if ($line) { az containerapp secret set -n $AppName -g $ResourceGroup --secrets "upstox-token=$($line.Split('=',2)[1])" -o none; $vars += "UPSTOX_ANALYTICS_TOKEN=secretref:upstox-token" }
 }
+# email (password-reset codes, alerts): SMTP settings from backend\.env, the password kept as a secret
+if (Test-Path $envFile) {
+  $smtp = @{}
+  Get-Content $envFile | Where-Object { $_ -match '^SMTP_(HOST|PORT|USER|PASSWORD|FROM)=.+' } | ForEach-Object { $k, $v = $_.Split('=', 2); $smtp[$k] = $v }
+  if ($smtp.SMTP_PASSWORD) {
+    az containerapp secret set -n $AppName -g $ResourceGroup --secrets "smtp-password=$($smtp.SMTP_PASSWORD)" -o none
+    $vars += "SMTP_PASSWORD=secretref:smtp-password"
+    foreach ($k in "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_FROM") { if ($smtp[$k]) { $vars += "$k=$($smtp[$k])" } }
+  }
+}
 # (the container keeps the placeholder image until the build exists; the settings apply to the next revision)
 az containerapp update -n $AppName -g $ResourceGroup --set-env-vars $vars -o none
 if ($LASTEXITCODE -ne 0) { throw "Could not set the app's settings (see the error above)." }

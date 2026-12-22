@@ -898,6 +898,8 @@ Tick or untick **Dividends and results** in the **Indicators** menu to show or h
 
 **Request full access.** Click **Request full access** (top bar or the locked panels). Fill in the short form and send it. There is **no online payment and no free-trial clock**. The admin sees your request under **Users, Access requests**, takes payment offline, and presses **Grant** (or **Dismiss**). Your account then switches to full access, with the access period the admin sets. When it ends you return to education mode.
 
+**Forgot your password?** On the sign-in page click **Forgot password?**. Type your username and the page shows the email on the account with most of it hidden (for example `ve*******@gmail.com`). Type the **full** address and a 6-digit code is emailed to it. Enter the code and choose a new password (8 or more characters). The code works once, for 15 minutes, with 5 tries, and only 3 codes can be requested an hour. The old password is never emailed, because it is stored only as a one-way hash and cannot be read back, even by the owner. An account with no email on file needs the owner to reset it.
+
 **Admin.** Administrators always have full access. They manage users, requests and roles on the **Users** page.
 
 **Broker login.** Connecting a broker for live prices (Settings) is **admin only**. Regular users do not see the broker card, the broker name or the **Needs Upstox** hints, and the server refuses broker actions from them. All users share the live prices the admin enables.

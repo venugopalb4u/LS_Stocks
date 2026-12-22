@@ -1,6 +1,7 @@
 import Brand from './Brand'
 import { useState } from 'react'
 import { LegalFooter } from './LegalPages'
+import ForgotPassword from './ForgotPassword'
 import { profileErrors, signIn, signUp, type AuthStatus, type ProfileInput } from './auth'
 
 type Errs = { user?: string; pw?: string; again?: string; code?: string; form?: string } & Partial<Record<keyof ProfileInput, string>>
@@ -16,6 +17,7 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
   const setP = (k: keyof ProfileInput, v: string) => { setProf({ ...prof, [k]: v }); setErrs({}) }
   const [errs, setErrs] = useState<Errs>({})
   const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState(false)
   const up = mode === 'up'
 
   function switchTo(m: 'in' | 'up') { setMode(m); setErrs({}); setPw(''); setAgain('') }
@@ -38,6 +40,8 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
     if (m) { setErrs(/code/i.test(m) ? { code: m } : /email/i.test(m) ? { email: m } : { form: m }); return }
     onDone()
   }
+
+  if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />
 
   return (
     <form className="serversetup" onSubmit={submit} noValidate>
@@ -90,6 +94,7 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
       )}
       {errs.form && <div className="banner" role="alert">{errs.form}</div>}
       <button className="primary" disabled={busy}>{busy ? 'Please wait…' : up ? 'Create account' : 'Sign in'}</button>
+      {!up && <button type="button" className="linkbtn" onClick={() => setForgot(true)}>Forgot password?</button>}
       {!up && status.signup_open && <button type="button" className="linkbtn" onClick={() => switchTo('up')}>New here? Create an account</button>}
       {up && status.has_users && <button type="button" className="linkbtn" onClick={() => switchTo('in')}>Already have an account? Sign in</button>}
       {!up && !status.signup_open && <p className="muted hint">To add an account, ask the owner (on the PC: <b>create-user.cmd</b>).</p>}
