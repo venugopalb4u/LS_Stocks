@@ -1,6 +1,6 @@
 import { access } from './auth'
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
-import { api, type Candles, type PivotType, type Quote } from './api'
+import { api, type Candles, type ChartEvents, type PivotType, type Quote } from './api'
 import IndicatorPicker from './IndicatorPicker'
 import { loadInd, saveInd, type IndSettings } from './indicatorCalc'
 import { byId, defaultParams, loadExtras, MAX_PANES, saveExtras, type ExtraInd, type Params } from './indicatorLib'
@@ -8,7 +8,7 @@ import { oiLevels, oiSummary, type OiLevel } from './oiLevels'
 import { RANGES, type Range } from './ranges'
 import StockChart, { type Overlays } from './StockChart'
 import { chartColors, type Theme } from './theme'
-import { exchangeOf, fmt, isFuture, short } from './util'
+import { exchangeOf, fmt, offNse, short } from './util'
 import { avgRatio, fmtVol } from './volume'
 
 export const INTERVALS = ['1m', '5m', '15m', '1h', '2h', '4h', '1d', '1wk']
@@ -143,7 +143,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
           }, 4000 + n * 3000))
       : []
     const intraday = interval !== '1d' && interval !== '1wk'
-    const t = window.setInterval(load, intraday && (marketOpen || isFuture(symbol)) ? 5000 : 300000)
+    const t = window.setInterval(load, intraday && (marketOpen || offNse(symbol)) ? 5000 : 300000)
     return () => { cancelled = true; window.clearInterval(t); timers.forEach(window.clearTimeout) }
   }, [symbol, interval, marketOpen, cache, warm])
 
@@ -170,6 +170,14 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
     let off = false
     setBuys([])
     if (symbol) api.portfolio(symbol).then((r) => { if (!off) setBuys(r) }).catch(() => {})
+    return () => { off = true }
+  }, [symbol])
+  // dividend ex-dates and result dates, marked on the chart
+  const [events, setEvents] = useState<ChartEvents | null>(null)
+  useEffect(() => {
+    let off = false
+    setEvents(null)
+    if (symbol) api.chartEvents(symbol).then((r) => { if (!off) setEvents(r) }).catch(() => {})
     return () => { off = true }
   }, [symbol])
   const [hover, setHover] = useState<number | null>(null)
@@ -209,9 +217,9 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
               {menu && (
                 <div className="indmenu">
                   <div className="grp"><b>Lines</b>
-                    {(['trend', 'zigzag', 'range', 'bigVolume', 'oiLevels'] as const).map((k) => (
-                      <label key={k} title={k === 'oiLevels' ? 'Support and resistance from option open interest: the strike with the most Put OI below the price (support) and Call OI above it (resistance), plus the OI-weighted average of the top three on each side' : k === 'bigVolume' ? 'Thick bars where volume is far above its 20-bar average (set the level below)' : k === 'range' ? "Horizontal lines at the highest high and lowest low of the last 30 visible candles' peaks and troughs" : k === 'zigzag' ? 'Swing highs and lows labelled HH / HL (higher) and LH / LL (lower)' : 'Trend line and channel through the visible bars'}>
-                        <input type="checkbox" checked={k === 'bigVolume' ? overlays[k] !== false : !!overlays[k]} onChange={() => setOverlays({ ...overlays, [k]: k === 'bigVolume' ? overlays[k] === false : !overlays[k] })} />{k === 'trend' ? 'Trend channel' : k === 'zigzag' ? 'ZigZag (HH/HL/LH/LL)' : k === 'range' ? 'Range high / low' : k === 'oiLevels' ? 'OI support / resistance' : 'Big volume days'}
+                    {(['trend', 'zigzag', 'range', 'bigVolume', 'events', 'oiLevels'] as const).map((k) => (
+                      <label key={k} title={k === 'events' ? 'Circles along the bottom: D dividend ex-dates, R result dates, S splits, past and coming. Point at one for the details' : k === 'oiLevels' ? 'Support and resistance from option open interest: the strike with the most Put OI below the price (support) and Call OI above it (resistance), plus the OI-weighted average of the top three on each side' : k === 'bigVolume' ? 'Thick bars where volume is far above its 20-bar average (set the level below)' : k === 'range' ? "Horizontal lines at the highest high and lowest low of the last 30 visible candles' peaks and troughs" : k === 'zigzag' ? 'Swing highs and lows labelled HH / HL (higher) and LH / LL (lower)' : 'Trend line and channel through the visible bars'}>
+                        <input type="checkbox" checked={k === 'bigVolume' || k === 'events' ? overlays[k] !== false : !!overlays[k]} onChange={() => setOverlays({ ...overlays, [k]: k === 'bigVolume' || k === 'events' ? overlays[k] === false : !overlays[k] })} />{k === 'events' ? 'Dividends and results' : k === 'trend' ? 'Trend channel' : k === 'zigzag' ? 'ZigZag (HH/HL/LH/LL)' : k === 'range' ? 'Range high / low' : k === 'oiLevels' ? 'OI support / resistance' : 'Big volume days'}
                       </label>
                     ))}
                     {overlays.oiLevels && oiErr && <div className="muted nm">OI levels: {oiErr}</div>}
@@ -284,7 +292,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         {loading && !data && <div className="loadmid">Loading {INTERVAL_LABEL[interval]} chart…</div>}
         {data && (
           <StockChart data={data} range={range} oi={oi} chartType={chartType} overlays={overlays} pivotType={pivotType}
-            pivotRates={pivotRates} showPanes buys={buys} ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={quote} levels={showLevels ? levels : null} theme={theme} />
+            pivotRates={pivotRates} showPanes buys={buys} events={events} ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={quote} levels={showLevels ? levels : null} theme={theme} />
         )}
       </div>
       <div className="rangebar" role="group" aria-label="Chart period">

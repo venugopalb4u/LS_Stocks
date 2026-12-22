@@ -8,6 +8,7 @@ export function useQuotes() {
   const [marketOpen, setMarketOpen] = useState(false)
   const [connected, setConnected] = useState(false)
   const [liveFeed, setLiveFeed] = useState('')
+  const [usOpen, setUsOpen] = useState(false)
 
   useEffect(() => {
     let ws: WebSocket | null = null
@@ -18,9 +19,10 @@ export function useQuotes() {
       ws = new WebSocket(wsUrl('/ws/quotes'))
       ws.onopen = () => setConnected(true)
       ws.onmessage = (e) => {
-        const data = JSON.parse(e.data) as { market_open: boolean; live_feed: string | false; quotes: Quote[] }
+        const data = JSON.parse(e.data) as { market_open: boolean; us_open?: boolean; live_feed: string | false; quotes: Quote[] }
         setMarketOpen(data.market_open)
         setLiveFeed(data.live_feed || '')
+        setUsOpen(!!data.us_open)
         setQuotes((prev) => {
           const next = { ...prev }
           for (const q of data.quotes) if (q.ok) next[q.symbol] = q
@@ -40,5 +42,5 @@ export function useQuotes() {
     }
   }, [])
 
-  return { quotes, marketOpen, connected, liveFeed }
+  return { quotes, marketOpen, connected, liveFeed, usOpen }
 }

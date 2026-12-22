@@ -7,10 +7,12 @@ const INDEX_LABEL: Record<string, string> = {
   'DX-Y.NYB': 'DOLLAR INDEX', 'USDINR=X': 'USD/INR', 'MCX:GOLD': 'GOLD', 'MCX:SILVER': 'SILVER', 'MCX:CRUDEOIL': 'CRUDE OIL', 'GC=F': 'GOLD', 'SI=F': 'SILVER', 'CL=F': 'CRUDE OIL',
 }
 export const short = (s: string) => INDEX_LABEL[s] ?? s.replace(/\.NS$|\.BO$/, '')
-/** A futures contract such as gold (GC=F): no NSE option chain, no portfolio entry. */
-export const isFuture = (s: string) => s.endsWith('=F') || s.startsWith('MCX:') || isCurrency(s)
 export const isCurrency = (s: string) => s.endsWith('=X') || s === 'DX-Y.NYB'
-export const exchangeOf = (s: string) => (s.startsWith('MCX:') ? 'MCX' : isCurrency(s) ? 'Currency' : isFuture(s) ? 'Futures' : 'NSE')
+/** A plain US ticker such as AAPL or BRK-B (NSE symbols end .NS; indices, futures and currencies have ^ = : or a dot). */
+export const isUs = (s: string) => /^[A-Z0-9]{1,6}(-[A-Z0-9]{1,2})?$/.test(s)
+/** Anything that is not an NSE stock: no NSE option chain, no portfolio entry, charts that update outside NSE hours. */
+export const offNse = (s: string) => s.endsWith('=F') || s.startsWith('MCX:') || isCurrency(s) || isUs(s)
+export const exchangeOf = (s: string) => (s.startsWith('MCX:') ? 'MCX' : isCurrency(s) ? 'Currency' : s.endsWith('=F') ? 'Futures' : isUs(s) ? 'US' : 'NSE')
 export const cls = (n?: number | null) => (n === undefined || n === null || n === 0 ? '' : n > 0 ? 'up' : 'down')
 export const pct = (n?: number | null) => (n === undefined || n === null ? '–' : `${n > 0 ? '+' : ''}${n.toFixed(2)}%`)
 export const actionClass = (a?: string) => (a === 'BUY' ? 'buy' : a === 'SELL' ? 'sell' : 'watch')

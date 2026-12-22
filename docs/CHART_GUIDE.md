@@ -29,6 +29,10 @@ Written for someone opening the app for the first time.
 19. [Compare stocks from the watchlist](#20-compare-stocks-from-the-watchlist)
 20. [Trade ideas filters](#21-trade-ideas-filters)
 21. [Sector performance and the stocks inside each sector](#22-sector-performance-and-the-stocks-inside-each-sector)
+22. [Home page: indices, currencies and commodities](#23-home-page-indices-currencies-and-commodities)
+23. [US stocks page](#24-us-stocks-page)
+24. [Dividend, result and split circles](#25-dividend-result-and-split-circles)
+25. [Accounts: education mode, full access and the broker](#26-accounts-education-mode-full-access-and-the-broker)
 
 ---
 
@@ -48,14 +52,14 @@ Written for someone opening the app for the first time.
 
 | Area | What it is |
 |---|---|
-| **Top bar** | Search, live NIFTY and BANKNIFTY, theme, broker button |
+| **Top bar** | The LS Stocks logo, live NIFTY and BANKNIFTY, market open/closed, theme (the broker button is for admins only) |
 | **Watchlist (left)** | Your lists (List 1, 2, 3, renamable). Click a stock to open it. **Drag a stock** up or down to reorder the list. Hover a stock and click **☆** to make it a favourite (click **★** to remove it), and click the **☆ / ★** button beside **Compare** to show favourites only. **Compare** turns on checkboxes to compare 2 or 3 stocks. Drag its right edge to resize |
 | **Chart row** | `Chart` / `Overview` / `Option Chain` tabs, **Quick view**, **+ Add**, price, **Option chain: On/Off**, **Split chart**, and the stock name with its logo |
 | **Chart toolbar** | Minimised by default: just the `▾` arrow and a summary such as `1D · Candles`. Click `▾` to show the timeframes, Candles/Line, **Indicators ▾**, **ƒx**, **Clean** and **Save** |
 | **Chart** | Candles, volume, lines, and the RSI / MACD panels below |
 | **Period buttons (bottom)** | 1D, 5D, 1M, 3M, 6M, 1Y, 5Y |
 | **Drawing toolbar** | The small movable box on the chart's left edge |
-| **Rail (right)** | Watchlist, Chart, OI Analysis, Portfolio, Trade ideas, Ranking, Sectors, **New opportunity**, Alerts, Backtest, Settings, **Help** |
+| **Rail (right)** | Watchlist, **Home**, Chart, **US stocks**, OI Analysis, Portfolio, Trade ideas, Ranking, Sectors, **New opportunity**, Alerts, Backtest, Settings, **Help** |
 
 📷 `02-screen-map.png`: the full screen with the areas above labelled.
 
@@ -842,3 +846,58 @@ Moving between hosts is easy if each app is run with Docker and its settings are
 3. Add the CNAME in Squarespace, then the custom domain in Azure; wait for Validated.
 4. Host the backend, set `API_URL` and the backend's CORS setting, push, and test sign-in on the new address.
 5. Add the new app to the table in this document in every repo's `implementationplan` folder.
+
+---
+
+## 23. Home page: indices, currencies and commodities
+
+**Home** (second item in the right-hand menu) is the page the app opens on. It is a market overview in tiles.
+
+- **Indian indices:** NIFTY 50, BANK NIFTY and the other main indices, with the change in points and percent.
+- **Currencies:** the **US Dollar Index** (the dollar against six major currencies) and **USD / INR** (rupees per dollar). Both matter for market analysis: a strong dollar usually pulls foreign money out of Indian stocks.
+- **Commodities:** **Gold**, **Silver** and **Crude oil** from **MCX** in rupees (gold and silver per 10 grams and per kg, crude per barrel), using the nearest futures contract. If MCX prices are not available, the page falls back to the international price.
+- **₹ INR / $ USD switch** at the top of the page: choose **$ USD** to see the commodities in dollars, for users who think in dollars.
+
+Click any tile to see its chart in a movable popup, with **+ Add** to put it on your watchlist. The popup uses the same chart and tools as the main chart. A commodity added to the watchlist shows its MCX tag.
+
+*MCX history is available for the current contract only. Prices are delayed about 15 minutes unless the admin has connected the broker.*
+
+---
+
+## 24. US stocks page
+
+**US stocks** (globe icon in the right-hand menu) is a separate page for US shares. It is **not mixed with the Indian list**:
+
+- Its watchlists (List 1, 2, 3) are **separate** from the Indian ones. A new account starts with AAPL, MSFT, NVDA, GOOGL and AMZN. Switching back to **Chart** restores your Indian watchlist.
+- **Search** by company name or ticker (for example `tesla` finds TSLA) and press add. Class shares are written with a dash, for example `BRK-B`.
+- The **chart, indicators, drawing tools, timeframes, Overview signals, compare, Quick view and Split chart** work as for NSE stocks. Times on intraday candles are New York time, and prices are in dollars.
+- The top bar shows **US market open / closed**. Prices may be delayed. US holidays are not tracked, so on a holiday the page may say open.
+- These features are **Indian-only** and are hidden on this page: option chain, OI analysis, portfolio, trade ideas, ranking, sectors, backtest and the Sector tab. Alerts work as usual.
+
+---
+
+## 25. Dividend, result and split circles
+
+Along the **bottom of the chart**, just above the dates, small circles mark corporate events. **Point at a circle** (or tap it) for the details.
+
+| Circle | Meaning | The popup shows |
+|---|---|---|
+| **D** (amber) | Dividend, ex-date | Amount per share, the yield on the current price, and for a coming one, the days left |
+| **R** (blue) | Results announcement | Date, the **EPS estimate**, the **reported EPS** and the surprise (beat or miss) once announced |
+| **S** (purple) | Stock split | The ratio, for example 1 : 5, and what it means for the share price |
+
+A **solid** circle is a past event; a **dashed** one is **coming** (the chart reserves space to the right of the last candle so future dates show). Events cover the last five years and apply to NSE and US stocks.
+
+Tick or untick **Dividends and results** in the **Indicators** menu to show or hide them. A split also explains why an old price looks very different on the chart. The small **LS** logo at the chart's bottom-left is ours. The chart is drawn with TradingView Lightweight Charts, credited in the footer.
+
+---
+
+## 26. Accounts: education mode, full access and the broker
+
+**Education mode.** New accounts start in education mode. The charts, indicators and the lessons are available, but the trading signals, ideas and levels that tell you what to buy or sell are not. This is for learning, not advice.
+
+**Request full access.** Click **Request full access** (top bar or the locked panels). Fill in the short form and send it. There is **no online payment and no free-trial clock**. The admin sees your request under **Users, Access requests**, takes payment offline, and presses **Grant** (or **Dismiss**). Your account then switches to full access, with the access period the admin sets. When it ends you return to education mode.
+
+**Admin.** Administrators always have full access. They manage users, requests and roles on the **Users** page.
+
+**Broker login.** Connecting a broker for live prices (Settings) is **admin only**. Regular users do not see the broker card, the broker name or the **Needs Upstox** hints, and the server refuses broker actions from them. All users share the live prices the admin enables.

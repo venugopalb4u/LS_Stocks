@@ -52,6 +52,8 @@ class WatchList(Base):
     # whose list this is (a username). '' = made before sign-in existed; the first account takes those over.
     # A stock's membership in a list (WatchMember) therefore says who is watching it.
     user: Mapped[str] = mapped_column(String(40), default="", server_default="", index=True)
+    # which market the list is for: "in" (NSE, MCX, currencies) or "us" (US stocks, on their own page)
+    market: Mapped[str] = mapped_column(String(3), default="in", server_default="in")
 
 
 class WatchMember(Base):
@@ -96,6 +98,14 @@ class KV(Base):
     value: Mapped[str] = mapped_column(Text, default="")
 
 
+DEFAULT_US_WATCHLIST = [
+    ("AAPL", "Apple Inc."),
+    ("MSFT", "Microsoft Corporation"),
+    ("NVDA", "NVIDIA Corporation"),
+    ("GOOGL", "Alphabet Inc."),
+    ("AMZN", "Amazon.com, Inc."),
+]
+
 DEFAULT_WATCHLIST = [
     ("RELIANCE.NS", "Reliance Industries"),
     ("TCS.NS", "Tata Consultancy Services"),
@@ -121,6 +131,9 @@ def init_db() -> None:
                          ("plan_started", "DATETIME"), ("plan_expires", "DATETIME")):
             if ucols and col not in ucols:  # accounts that already exist keep free, permanent access
                 c.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
+        wcols = {r[1] for r in c.exec_driver_sql("PRAGMA table_info(watchlists)")}
+        if wcols and "market" not in wcols:  # every list that exists is an Indian-market list
+            c.exec_driver_sql("ALTER TABLE watchlists ADD COLUMN market VARCHAR(3) NOT NULL DEFAULT 'in'")
         for table in ("watchlists", "alerts"):  # same for the watchlists and the alert inbox
             cols = {r[1] for r in c.exec_driver_sql(f"PRAGMA table_info({table})")}
             if cols and "user" not in cols:
@@ -168,29 +181,31 @@ def ukey(user: str, key: str) -> str:
     return f"u:{user}:{key}" if user else key
 
 
-def _seed_lists(s: Session, user: str) -> None:
+def _seed_lists(s: Session, user: str, market: str = "in") -> None:
     """Three empty lists, the starter stocks in the first one."""
-    lists = [WatchList(name=f"List {i}", user=user) for i in (1, 2, 3)]
+    lists = [WatchList(name=f"List {i}", user=user, market=market) for i in (1, 2, 3)]
     s.add_all(lists)
     s.flush()
-    for sym, name in DEFAULT_WATCHLIST:
+    for sym, name in (DEFAULT_US_WATCHLIST if market == "us" else DEFAULT_WATCHLIST):
         if not s.get(WatchItem, sym):
             s.add(WatchItem(symbol=sym, name=name))
         s.add(WatchMember(list_id=lists[0].id, symbol=sym))
 
 
-def ensure_lists(user: str) -> None:
-    """Give an account its lists the first time it needs them."""
+def ensure_lists(user: str, market: str = "in") -> None:
+    """Give an account its lists the first time it needs them (Indian ones, and US ones when the US page is first opened)."""
     with Session(engine) as s:
-        if s.query(WatchList).filter(WatchList.user == user).count() == 0:
-            _seed_lists(s, user)
+        if s.query(WatchList).filter(WatchList.user == user, WatchList.market == market).count() == 0:
+            _seed_lists(s, user, market)
             s.commit()
 
 
-def user_symbols(s: Session, user: str) -> list[str]:
-    """The stocks in any of this account's lists, oldest first."""
+def user_symbols(s: Session, user: str, market: str = "in") -> list[str]:
+    """The stocks in this account's lists for one market ("in" by default, "us", or "all"), oldest first."""
     mine = (s.query(WatchMember.symbol).join(WatchList, WatchList.id == WatchMember.list_id)
             .filter(WatchList.user == user))
+    if market != "all":
+        mine = mine.filter(WatchList.market == market)
     rows = s.query(WatchItem).filter(WatchItem.symbol.in_(mine)).order_by(WatchItem.added_at, WatchItem.symbol)
     return [w.symbol for w in rows]
 

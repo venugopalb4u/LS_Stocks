@@ -1,4 +1,5 @@
 """Market data via yfinance (NSE). Delayed ~15 min; swap `fetch_*` for a broker feed later."""
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -49,11 +50,16 @@ def _cached(key, ttl, fn):
         return value
 
 
-def normalize_symbol(raw: str) -> str:
-    """RELIANCE -> RELIANCE.NS ; keep .NS/.BO suffixes and ^indices as typed."""
+def normalize_symbol(raw: str, market: str = "in") -> str:
+    """RELIANCE -> RELIANCE.NS ; keep .NS/.BO suffixes and ^indices as typed. For the US page: AAPL stays AAPL, BRK.B -> BRK-B."""
     s = raw.strip().upper().replace(" ", "")
     if not s:
         raise ValueError("Enter a symbol")
+    if market == "us":
+        s = s.replace(".", "-")
+        if not re.fullmatch(r"[A-Z0-9]{1,6}(-[A-Z0-9]{1,2})?", s):
+            raise ValueError("Enter a US ticker, for example AAPL")
+        return s
     if s.startswith("MCX:"):  # a commodity future on MCX, e.g. MCX:GOLD (see mcx.py)
         return s
     if s.startswith("^") or s.endswith(".NS") or s.endswith(".BO") or s.endswith("=F") or s.endswith("=X") or s == "DX-Y.NYB":  # =F: futures such as GC=F (gold); =X: currencies such as USDINR=X
@@ -65,6 +71,20 @@ def is_market_open(now: datetime | None = None) -> bool:
     """NSE regular session, Mon-Fri 09:15-15:30 IST (exchange holidays not modelled yet)."""
     now = (now or datetime.now(IST)).astimezone(IST)
     return now.weekday() < 5 and dtime(9, 15) <= now.time() <= dtime(15, 30)
+
+
+NY = ZoneInfo("America/New_York")
+
+
+def is_us_symbol(symbol: str) -> bool:
+    """A plain ticker such as AAPL or BRK-B: not an NSE (.NS), index (^), future (=F), currency (=X) or MCX symbol."""
+    return bool(re.fullmatch(r"[A-Z0-9]{1,6}(-[A-Z0-9]{1,2})?", symbol)) and symbol != "DX-Y.NYB"
+
+
+def is_us_open(now: datetime | None = None) -> bool:
+    """US regular session, Mon-Fri 09:30-16:00 New York time (holidays not modelled)."""
+    now = (now or datetime.now(NY)).astimezone(NY)
+    return now.weekday() < 5 and dtime(9, 30) <= now.time() <= dtime(16, 0)
 
 
 def _to_frame(raw: pd.DataFrame) -> pd.DataFrame:

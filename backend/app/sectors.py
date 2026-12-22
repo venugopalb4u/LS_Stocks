@@ -68,7 +68,9 @@ def overview() -> dict:
     return {"benchmark": {"index": BENCH, "name": "Nifty 50", "returns": bench}, "sectors": rows}
 
 
-def stock_vs_sector(symbol: str) -> dict:
+def stock_vs_sector(symbol: str) -> dict | None:
+    if market.is_us_symbol(symbol):  # the sector indices and benchmark here are Indian; a US stock is not compared with them
+        return None
     idx = sector_index_for(symbol)
     s, sec, bench = returns(symbol), returns(idx), returns(BENCH)
 

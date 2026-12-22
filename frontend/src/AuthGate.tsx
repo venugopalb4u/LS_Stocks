@@ -1,3 +1,4 @@
+import Brand from './Brand'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AUTH_LOST, SUB_ENDED, access, authStatus, getProfile, token, type AuthStatus, type Profile } from './auth'
 import SubscriptionEnded from './SubscriptionEnded'
@@ -38,7 +39,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   if (state.kind === 'ended') return <SubscriptionEnded profile={state.profile} onRecheck={() => void check()} />
   return (
     <div className="serversetup">
-      <div className="logo"><span className="mark">LS</span> Stocks</div>
+      <div className="logo"><Brand /> Stocks</div>
       {state.kind === 'checking' ? <p className="muted">Connecting…</p> : (
         <>
           <div className="banner" role="alert">Cannot reach the server. Check that the program is running{isApp() ? ' and that the phone is on the same Wi-Fi' : ''}.</div>

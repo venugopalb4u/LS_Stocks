@@ -1,3 +1,4 @@
+import Brand from './Brand'
 import { useState } from 'react'
 import { checkServer, getServer, setServer } from './server'
 
@@ -17,7 +18,7 @@ export default function ServerSetup({ onDone }: { onDone: () => void }) {
   }
   return (
     <form className="serversetup" onSubmit={connect} noValidate>
-      <div className="logo"><span className="mark">LS</span> Stocks</div>
+      <div className="logo"><Brand /> Stocks</div>
       <h2>Connect to your PC</h2>
       <p className="muted">Start <b>run-backend-phone.cmd</b> on the PC, keep the phone on the same Wi-Fi, and type the PC's address and port (run <b>ipconfig</b> on the PC and read "IPv4 Address").</p>
       <label className="field">

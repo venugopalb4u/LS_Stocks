@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { api, type WatchList } from './api'
 
 /** The watchlist switcher: one tab per list, ✎ to rename or delete the current one, + to add another. */
-export default function WatchTabs({ lists, active, onSelect, onChanged }: {
-  lists: WatchList[]; active: number; onSelect: (id: number) => void; onChanged: () => Promise<void>
+export default function WatchTabs({ lists, active, onSelect, onChanged, market = 'in' }: {
+  market?: string; lists: WatchList[]; active: number; onSelect: (id: number) => void; onChanged: () => Promise<void>
 }) {
   const [edit, setEdit] = useState<'rename' | 'new' | null>(null)
   const [name, setName] = useState('')
@@ -15,7 +15,7 @@ export default function WatchTabs({ lists, active, onSelect, onChanged }: {
   async function save() {
     if (!name.trim()) { setErr('Enter a name for the list'); return }
     try {
-      if (edit === 'new') { const l = await api.createList(name); await onChanged(); onSelect(l.id) }
+      if (edit === 'new') { const l = await api.createList(name, market); await onChanged(); onSelect(l.id) }
       else { await api.renameList(active, name); await onChanged() }
       close()
     } catch (e) { setErr((e as Error).message) }

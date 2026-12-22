@@ -83,10 +83,11 @@ def _me(request: Request) -> str:
     return getattr(request.state, "user", "")
 
 
-def _watch_symbols(user: str = "") -> list[str]:
-    ensure_lists(user)
+def _watch_symbols(user: str = "", market: str = "in") -> list[str]:
+    for m in (("in", "us") if market == "all" else (market,)):
+        ensure_lists(user, m)
     with Session(engine) as s:
-        return user_symbols(s, user)
+        return user_symbols(s, user, market)
 
 
 @app.get("/api/health")
@@ -286,18 +287,27 @@ def _ws_user(ws: WebSocket) -> str:
 class AddSymbol(BaseModel):
     symbol: str
     list_id: int | None = None
+    market: str = "in"  # "us" for the US stocks page
 
 
 class ListName(BaseModel):
     name: str
+    market: str = "in"
+
+
+def _mk(m: str) -> str:
+    if m not in ("in", "us"):
+        raise HTTPException(422, "Unknown market")
+    return m
 
 
 @app.get("/api/watchlist")
-def get_watchlist(request: Request):
+def get_watchlist(request: Request, market: str = "in"):
     user = _me(request)
-    ensure_lists(user)
+    market_ = _mk(market)
+    ensure_lists(user, market_)
     with Session(engine) as s:
-        mine = user_symbols(s, user)
+        mine = user_symbols(s, user, market_)
         names = {w.symbol: w.name for w in s.query(WatchItem).filter(WatchItem.symbol.in_(mine))}
         return [{"symbol": sym, "name": names.get(sym, "")} for sym in mine]
 
@@ -305,21 +315,22 @@ def get_watchlist(request: Request):
 @app.post("/api/watchlist", status_code=201)
 def add_to_watchlist(body: AddSymbol, request: Request):
     user = _me(request)
-    ensure_lists(user)
+    mk = _mk(body.market)
+    ensure_lists(user, mk)
     try:
-        symbol = market.normalize_symbol(body.symbol)
+        symbol = market.normalize_symbol(body.symbol, mk)
     except ValueError as e:
         raise HTTPException(422, str(e))
     with Session(engine) as s:
-        lst = s.get(WatchList, body.list_id) if body.list_id else s.query(WatchList).filter(WatchList.user == user).order_by(WatchList.id).first()
-        if not lst or lst.user != user:
+        lst = s.get(WatchList, body.list_id) if body.list_id else s.query(WatchList).filter(WatchList.user == user, WatchList.market == mk).order_by(WatchList.id).first()
+        if not lst or lst.user != user or lst.market != mk:
             raise HTTPException(404, "That watchlist no longer exists")
         list_id, list_name = lst.id, lst.name
         if s.get(WatchMember, (list_id, symbol)):
             raise HTTPException(409, f"{symbol} is already in {list_name}")
         tracked = s.get(WatchItem, symbol) is not None
     if not tracked and market.fetch_history(symbol, "1d").empty:
-        raise HTTPException(404, f"No market data found for {symbol}. Use the NSE symbol, e.g. TATAMOTORS")
+        raise HTTPException(404, f"No market data found for {symbol}. " + ("Use the US ticker, e.g. AAPL" if mk == "us" else "Use the NSE symbol, e.g. TATAMOTORS"))
     with Session(engine) as s:
         if not tracked:
             s.add(WatchItem(symbol=symbol, name=market.display_name(symbol)))
@@ -343,7 +354,7 @@ def remove_from_watchlist(symbol: str, request: Request, list_id: int | None = N
     symbol = symbol.upper()
     user = _me(request)
     with Session(engine) as s:
-        if symbol not in user_symbols(s, user):
+        if symbol not in user_symbols(s, user, "all"):
             raise HTTPException(404, "Not in watchlist")
         own = [x.id for x in s.query(WatchList).filter(WatchList.user == user)]
         q = s.query(WatchMember).filter(WatchMember.symbol == symbol, WatchMember.list_id.in_(own))
@@ -355,23 +366,24 @@ def remove_from_watchlist(symbol: str, request: Request, list_id: int | None = N
 
 
 # ---------- named watchlists ----------
-def _list_name(raw: str, s: Session, user: str, own_id: int | None = None) -> str:
+def _list_name(raw: str, s: Session, user: str, own_id: int | None = None, mk: str = "in") -> str:
     name = " ".join(raw.split())
     if not name:
         raise HTTPException(422, "Enter a name for the list")
     if len(name) > 30:
         raise HTTPException(422, "Keep the name to 30 characters or fewer")
-    if any(x.name.lower() == name.lower() and x.id != own_id for x in s.query(WatchList).filter(WatchList.user == user)):
+    if any(x.name.lower() == name.lower() and x.id != own_id for x in s.query(WatchList).filter(WatchList.user == user, WatchList.market == mk)):
         raise HTTPException(422, f"You already have a list called {name}")
     return name
 
 
 @app.get("/api/lists")
-def get_lists(request: Request):
+def get_lists(request: Request, market: str = "in"):
     user = _me(request)
-    ensure_lists(user)
+    mk = _mk(market)
+    ensure_lists(user, mk)
     with Session(engine) as s:
-        mine = s.query(WatchList).filter(WatchList.user == user).order_by(WatchList.id).all()
+        mine = s.query(WatchList).filter(WatchList.user == user, WatchList.market == mk).order_by(WatchList.id).all()
         members = s.query(WatchMember).filter(WatchMember.list_id.in_([x.id for x in mine])).all()
         return [{"id": x.id, "name": x.name, "symbols": [m.symbol for m in members if m.list_id == x.id]} for x in mine]
 
@@ -379,10 +391,12 @@ def get_lists(request: Request):
 @app.post("/api/lists", status_code=201)
 def create_list(body: ListName, request: Request):
     user = _me(request)
+    mk = _mk(body.market)
+    ensure_lists(user, mk)
     with Session(engine) as s:
-        if s.query(WatchList).filter(WatchList.user == user).count() >= 10:
+        if s.query(WatchList).filter(WatchList.user == user, WatchList.market == mk).count() >= 10:
             raise HTTPException(422, "You can have up to 10 watchlists")
-        lst = WatchList(name=_list_name(body.name, s, user), user=user)
+        lst = WatchList(name=_list_name(body.name, s, user, None, mk), user=user, market=mk)
         s.add(lst)
         s.commit()
         return {"id": lst.id, "name": lst.name, "symbols": []}
@@ -395,7 +409,7 @@ def rename_list(list_id: int, body: ListName, request: Request):
         lst = s.get(WatchList, list_id)
         if not lst or lst.user != user:
             raise HTTPException(404, "That watchlist no longer exists")
-        lst.name = _list_name(body.name, s, user, list_id)
+        lst.name = _list_name(body.name, s, user, list_id, lst.market)
         s.commit()
 
 
@@ -406,7 +420,7 @@ def delete_list(list_id: int, request: Request):
         lst = s.get(WatchList, list_id)
         if not lst or lst.user != user:
             raise HTTPException(404, "That watchlist no longer exists")
-        if s.query(WatchList).filter(WatchList.user == user).count() <= 1:
+        if s.query(WatchList).filter(WatchList.user == user, WatchList.market == lst.market).count() <= 1:
             raise HTTPException(422, "Keep at least one watchlist")
         syms = [m.symbol for m in s.query(WatchMember).filter(WatchMember.list_id == list_id)]
         s.query(WatchMember).filter(WatchMember.list_id == list_id).delete()
@@ -435,12 +449,12 @@ async def ws_quotes(ws: WebSocket):
     user = _ws_user(ws)
     try:
         while True:
-            syms = await loop.run_in_executor(None, _watch_symbols, user)
+            syms = await loop.run_in_executor(None, _watch_symbols, user, "all")
             syms = syms + [i for i in INDEX_TICKERS if i not in syms]
             data = await loop.run_in_executor(None, market.fetch_quotes, syms)
             open_ = market.is_market_open()
-            await ws.send_json({"market_open": open_, "live_feed": brokers.label() or False, "quotes": data})
-            busy = open_ or (mcx_mod.is_open() and any(mcx_mod.is_mcx(s) for s in syms))  # MCX trades long after NSE closes
+            await ws.send_json({"market_open": open_, "live_feed": brokers.label() or False, "us_open": market.is_us_open(), "quotes": data})
+            busy = open_ or (mcx_mod.is_open() and any(mcx_mod.is_mcx(s) for s in syms)) or (market.is_us_open() and any(market.is_us_symbol(s) for s in syms))  # MCX and the US trade after NSE closes
             await asyncio.sleep((2 if brokers.active() else 5) if busy else 30)
     except (WebSocketDisconnect, RuntimeError):
         return
@@ -462,7 +476,10 @@ def candles(symbol: str, interval: str = Query("1d")):
         raise HTTPException(404, f"No data for {symbol}")
 
     # Lightweight Charts draws UTC; shift to IST wall-clock so the axis shows Indian time.
-    times = [int(ts.timestamp()) + 19800 for ts in df.index]
+    if market.is_us_symbol(symbol):  # US stocks on New York wall-clock time, so a session (9:30 to 16:00) is one day
+        times = [int(ts.timestamp()) + int(ts.astimezone(market.NY).utcoffset().total_seconds()) for ts in df.index]
+    else:
+        times = [int(ts.timestamp()) + 19800 for ts in df.index]
     ind = indicators.compute_all(df)
 
     pivots = None
@@ -491,6 +508,11 @@ def stock_news(symbol: str):
     symbol = symbol.upper()
     items = news_mod.fetch_news(symbol, market.get_profile(symbol)["name"])
     return {"summary": news_mod.aggregate_sentiment(items), "items": items}
+
+
+@app.get("/api/stocks/{symbol}/chart-events")
+def stock_chart_events(symbol: str):
+    return events_mod.chart_events(symbol.upper())
 
 
 @app.get("/api/stocks/{symbol}/events")
@@ -679,9 +701,9 @@ def put_settings(body: dict, request: Request):
 
 # ---------- symbol autocomplete ----------
 @app.get("/api/search")
-def search_stocks(q: str = Query("", max_length=40)):
+def search_stocks(q: str = Query("", max_length=40), market: str = "in"):
     try:
-        return search_mod.search(q)
+        return search_mod.search_us(q) if market == "us" else search_mod.search(q)
     except Exception:  # noqa: BLE001 - the list could not be downloaded; the UI falls back to typing a symbol
         return []
 

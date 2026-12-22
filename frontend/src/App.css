@@ -1044,3 +1044,31 @@ button.tile:hover { filter: brightness(1.12); }
 .curswitch { display: inline-flex; margin-left: 12px; vertical-align: middle; border: 1px solid var(--field-bd); border-radius: 7px; overflow: hidden; }
 .curswitch button { border: 0; background: var(--panel); color: var(--text); padding: 3px 11px; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
 .curswitch button.on { background: var(--blue-soft); color: var(--blue); font-weight: 700; }
+
+/* the search / add box: taller and tinted so it is easy to find */
+.watchpanel .searchbox { margin: 6px 8px 8px; padding: 0 12px; min-height: 40px; gap: 8px; border: 1.5px solid var(--blue); border-radius: 10px; background: color-mix(in srgb, var(--blue) 12%, var(--panel)); color: var(--blue); }
+.watchpanel .searchbox:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 28%, transparent); background: color-mix(in srgb, var(--blue) 8%, var(--panel)); }
+.watchpanel .searchbox input { padding: 9px 0; font-size: 14px; font-weight: 500; color: var(--text); }
+.watchpanel .searchbox input::placeholder { color: color-mix(in srgb, var(--blue) 75%, var(--muted)); font-weight: 500; }
+.watchpanel .searchbox svg { width: 17px; height: 17px; }
+.watchpanel .searchbox.bad { border-color: var(--down); }
+
+/* dividend (D), results (R) and split (S) circles along the bottom of the chart */
+.evdot { position: absolute; transform: translateX(-50%); width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 800; line-height: 1; cursor: help; pointer-events: auto; border: 2px solid; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.evdot.D { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.evdot.R { background: #2962ff; border-color: #2962ff; color: #fff; }
+.evdot.S { background: #8e24aa; border-color: #8e24aa; color: #fff; }
+.evdot.soon { background: var(--panel); border-style: dashed; }
+.evdot.D.soon { color: #f59e0b; } .evdot.R.soon { color: #2962ff; } .evdot.S.soon { color: #8e24aa; }
+.evtip { position: absolute; display: none; max-width: 270px; padding: 8px 10px; border-radius: 8px; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.3); font-size: 12px; pointer-events: none; z-index: 5; }
+.evtip h4 { margin: 0 0 4px; font-size: 12.5px; }
+.evtip div { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+.evtip div span { color: var(--muted); }
+.evtip p { margin: 5px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.lsmark { position: absolute; left: 8px; height: 20px; padding: 0 6px; display: flex; align-items: center; border-radius: 6px; background: var(--blue); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .5px; pointer-events: none; }
+.foot a { color: inherit; text-decoration: underline; }
+
+.brandmark { display: block; color: var(--text); }
+.logo { gap: 8px; }
+.lsmark { padding: 0; background: none; height: 22px; }
+.lsmark img { height: 24px; width: auto; display: block; opacity: .9; }

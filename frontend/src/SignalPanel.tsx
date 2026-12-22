@@ -54,7 +54,7 @@ export default function SignalPanel({ symbol, a, err }: { symbol: string; a: Ana
   return (
     <div className="panel">
       <div className="seg tabs">
-        {(['signals', 'news', 'events', 'sector'] as const).map((t) => (
+        {(['signals', 'news', 'events', 'sector'] as const).filter((t) => t !== 'sector' || a?.sector).map((t) => (
           <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>
         ))}
       </div>
@@ -94,7 +94,7 @@ export default function SignalPanel({ symbol, a, err }: { symbol: string; a: Ana
           </ul>
         </div>
       )}
-      {a && tab === 'sector' && (
+      {a && a.sector && tab === 'sector' && (
         <div className="pad">
           <div><b>{a.sector.sector}</b> <span className="muted">(sector proxy: Nifty sector index)</span></div>
           <table className="rets"><thead><tr><th></th><th>1D</th><th>1W</th><th>1M</th><th>3M</th></tr></thead><tbody>

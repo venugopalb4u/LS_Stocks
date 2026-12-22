@@ -1,3 +1,4 @@
+import Brand from './Brand'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import StockLogo from './StockLogo'
 import { api, type Analysis, type Candles, type OppRow, type Quote, type StockHit, type WatchItem, type WatchList } from './api'
@@ -29,7 +30,7 @@ import LessonPanel from './LessonPanel'
 import UsersPage from './UsersPage'
 import UserMenu from './UserMenu'
 import { useQuotes } from './useQuotes'
-import { cls, exchangeOf, fmt, isFuture, short } from './util'
+import { cls, exchangeOf, fmt, offNse, short } from './util'
 import './App.css'
 
 type View = 'home' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'users'
@@ -64,12 +65,14 @@ function IndexTicker({ name, q }: { name: string; q?: Quote }) {
 }
 
 export default function App() {
-  const { quotes, marketOpen, connected, liveFeed } = useQuotes()
+  const { quotes, marketOpen, connected, liveFeed, usOpen } = useQuotes()
   const alerts = useAlerts()
   const { theme, toggle: toggleTheme } = useTheme()
   const [brokerMsg, setBrokerMsg] = useState<{ ok?: string; error?: string }>({})
+  const [mkt, setMkt] = useState<'in' | 'us'>('in') // which market's watchlists are on screen: Indian stocks (the default) or the US stocks page
   const [items, setItems] = useState<WatchItem[]>([])
   const [selected, setSelected] = useState('')
+  const lastSel = useRef({ in: '', us: '' }) // the stock last open on each page
   const [lists, setLists] = useState<WatchList[]>([])
   const [buyFor, setBuyFor] = useState<BuyPrefill | null>(null) // stock to prefill on the Portfolio page
   const [checkFor, setCheckFor] = useState<BuyPrefill | null>(null) // stock whose pre-buy checklist is open
@@ -91,8 +94,9 @@ export default function App() {
   const [cmpOpen, setCmpOpen] = useState(false) // the comparison window is open (it shows the ticked stocks and stays open while you tick others)
   const toggleCmp = (s: string) => setCmpSel((c) => (c.includes(s) ? c.filter((x) => x !== s) : c.length < 3 ? [...c, s] : c))
   const stopCmp = () => { setCmpMode(false); setCmpSel([]); setCmpOpen(false) }
+  const listKey = mkt === 'us' ? 'ls-list-us' : 'ls-list'
   const [listId, setListIdState] = useState(() => Number(localStorage.getItem(mine('ls-list'))) || 0)
-  const setListId = (id: number) => { localStorage.setItem(mine('ls-list'), String(id)); setListIdState(id) }
+  const setListId = (id: number) => { localStorage.setItem(mine(listKey), String(id)); setListIdState(id) }
   const activeList = lists.find((l) => l.id === listId) ?? lists[0]
   const [search, setSearch] = useState('')
   const [addErr, setAddErr] = useState('')
@@ -142,12 +146,24 @@ export default function App() {
   }, [])
 
   const reload = useCallback(async () => {
-    const [list, ls] = await Promise.all([api.watchlist(), api.lists()])
+    const [list, ls] = await Promise.all([api.watchlist(mkt), api.lists(mkt)])
     setItems(list)
     setLists(ls)
     setSelected((cur) => (cur && list.some((i) => i.symbol === cur) ? cur : list[0]?.symbol ?? ''))
-  }, [])
-  useEffect(() => { reload().catch((e) => setErr(e.message)) }, [reload])
+  }, [mkt])
+  // switching page: the other market's lists replace these, and the stock last open there comes back
+  const firstLoad = useRef(true)
+  useEffect(() => {
+    if (firstLoad.current) firstLoad.current = false
+    else {
+      setItems([]); setLists([]); setSelected(lastSel.current[mkt]); setSearch(''); setAddErr(''); stopCmp()
+      setListIdState(Number(localStorage.getItem(mine(mkt === 'us' ? 'ls-list-us' : 'ls-list'))) || 0)
+    }
+    reload().catch((e) => setErr(e.message))
+  }, [reload, mkt]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (selected) lastSel.current[mkt] = selected }, [selected, mkt])
+  // the US page is only the chart view: any other page is the Indian side again
+  useEffect(() => { if (mkt === 'us' && !['chart', 'alerts', 'settings', 'help', 'users'].includes(view)) setMkt('in') }, [view, mkt])
 
   useEffect(() => {
     let off = false
@@ -206,18 +222,18 @@ export default function App() {
     const q = search.trim()
     if (!q) { setHits([]); return }
     const t = window.setTimeout(() => {
-      api.searchStocks(q).then((r) => { setHits(r); setHi(0) }).catch(() => setHits([]))
+      api.searchStocks(q, mkt).then((r) => { setHits(r); setHi(0) }).catch(() => setHits([]))
     }, 150)
     return () => window.clearTimeout(t)
-  }, [search])
+  }, [search, mkt])
   const watched = useMemo(() => new Set(listItems.flatMap((i) => [i.symbol, short(i.symbol)])), [listItems])
   const suggestions = hits.filter((h) => !watched.has(h.symbol))
 
   async function addSymbol(sym?: string) {
-    if (!(sym ?? search).trim()) { setAddErr('Type a stock symbol first, e.g. TATAMOTORS'); return }
+    if (!(sym ?? search).trim()) { setAddErr(mkt === 'us' ? 'Type a US ticker first, e.g. AAPL' : 'Type a stock symbol first, e.g. TATAMOTORS'); return }
     setAdding(true); setAddErr('')
     try {
-      const r = await api.add(sym ?? search, activeList?.id)
+      const r = await api.add(sym ?? search, activeList?.id, mkt)
       setSearch('')
       await reload()
       setSelected(r.symbol); setView('chart')
@@ -234,7 +250,8 @@ export default function App() {
   const allRail: { id: string; icon: Parameters<typeof Icon>[0]['name']; label: string; on: boolean; go: () => void; badge?: number }[] = [
     { id: 'watch', icon: 'watch', label: 'Watchlist', on: showWatch, go: () => setShowWatch(!showWatch) },
     { id: 'home', icon: 'home', label: 'Home', on: view === 'home', go: () => setView('home') },
-    { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart', go: () => { setView('chart'); setTab('chart') } },
+    { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart' && mkt === 'in', go: () => { setMkt('in'); setView('chart'); setTab('chart') } },
+    { id: 'us', icon: 'globe', label: 'US stocks', on: view === 'chart' && tab === 'chart' && mkt === 'us', go: () => { setMkt('us'); setView('chart'); setTab('chart') } },
     { id: 'options', icon: 'options', label: 'OI Analysis', on: view === 'chart' && tab === 'chart' && showOi, go: () => { const on = view === 'chart' && tab === 'chart' && showOi; setView('chart'); setTab('chart'); setShowOi(!on) } },
     { id: 'portfolio', icon: 'portfolio', label: 'Portfolio', on: view === 'portfolio', go: () => { setBuyFor(null); setView('portfolio') } },
     { id: 'newopp', icon: 'plus', label: 'New opportunity', on: view === 'newopp', go: () => setView('newopp') },
@@ -253,18 +270,19 @@ export default function App() {
     if (!access.edu) return setCheckFor({ symbol, price })
     setBuyFor({ symbol, price, at: Date.now() }); setView('portfolio')
   }
-  const rail = access.edu ? allRail.filter((r) => !['newopp', 'ideas', 'opps', 'backtest'].includes(r.id)) : allRail
+  const usHidden = ['options', 'portfolio', 'newopp', 'ideas', 'opps', 'sectors', 'backtest'] // Indian-market pages
+  const rail = allRail.filter((r) => !(access.edu && ['newopp', 'ideas', 'opps', 'backtest'].includes(r.id)) && !(mkt === 'us' && usHidden.includes(r.id)))
 
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="logo"><span className="mark">LS</span> Stocks</div>
+        <div className="logo"><Brand /> Stocks</div>
         <IndexTicker name="NIFTY" q={quotes['^NSEI']} />
         <IndexTicker name="BANKNIFTY" q={quotes['^NSEBANK']} />
         <div className="grow" />
-        <div className={`feed ${marketOpen ? 'open' : ''}`} title={connected ? '' : 'Reconnecting to the API'}>
-          <span className="dot" /> NSE {marketOpen ? 'open' : 'closed'}
-          <span className="muted"> · {!connected ? 'reconnecting…' : liveFeed ? `${access.admin ? `${liveFeed} ` : ''}real-time` : access.admin ? 'Yahoo ~15 min delayed' : 'delayed ~15 min'}</span>
+        <div className={`feed ${(mkt === 'us' ? usOpen : marketOpen) ? 'open' : ''}`} title={connected ? '' : 'Reconnecting to the API'}>
+          <span className="dot" /> {mkt === 'us' ? `US market ${usOpen ? 'open' : 'closed'}` : `NSE ${marketOpen ? 'open' : 'closed'}`}
+          <span className="muted"> · {!connected ? 'reconnecting…' : mkt === 'us' ? 'prices may be delayed' : liveFeed ? `${access.admin ? `${liveFeed} ` : ''}real-time` : access.admin ? 'Yahoo ~15 min delayed' : 'delayed ~15 min'}</span>
         </div>
         {access.admin && <BrokerMenu onSettings={() => setView('settings')} refreshKey={liveFeed} />}
         <button className="iconbtn" title={theme === 'light' ? 'Switch to night mode' : 'Switch to day mode'} onClick={toggleTheme}>
@@ -286,7 +304,7 @@ export default function App() {
               {!access.edu && <button className={`cmpbtn ${cmpMode ? 'on' : ''}`} title={cmpMode ? 'Stop comparing' : 'Tick 2 or 3 stocks below and compare which is the best to buy'} onClick={() => (cmpMode ? stopCmp() : setCmpMode(true))}>{cmpMode ? 'Cancel' : 'Compare'}</button>}
               <button className="iconbtn sm" title="Close" onClick={() => setShowWatch(false)}><Icon name="close" size={16} /></button>
             </div>
-            <WatchTabs lists={lists} active={activeList?.id ?? 0} onSelect={setListId} onChanged={reload} />
+            <WatchTabs market={mkt} lists={lists} active={activeList?.id ?? 0} onSelect={setListId} onChanged={reload} />
             {cmpMode && (
               <div className="cmpbar">
                 <span className="muted">{cmpSel.length < 2 ? `Tick 2 or 3 stocks (${cmpSel.length} chosen)` : `${cmpSel.length} chosen${cmpSel.length === 3 ? ' (the most)' : ''}`}</span>
@@ -297,7 +315,7 @@ export default function App() {
               <Icon name="search" size={16} />
               <input
                 value={search}
-                placeholder="Search or add NSE symbol"
+                placeholder={mkt === 'us' ? 'Search or add US ticker' : 'Search or add NSE symbol'}
                 onChange={(e) => { setSearch(e.target.value); setAddErr('') }}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowDown' && suggestions.length) { e.preventDefault(); setHi((hi + 1) % suggestions.length) }
@@ -350,7 +368,7 @@ export default function App() {
                 </li>
               )}
             </ul>
-            <div className="foot">{liveFeed ? `Real-time prices${access.admin ? ` via ${liveFeed}` : ''}.` : `Prices${access.admin ? ' via Yahoo Finance' : ''}, delayed ~15 min.`} Not financial advice.</div>
+            <div className="foot">{liveFeed ? `Real-time prices${access.admin ? ` via ${liveFeed}` : ''}.` : `Prices${access.admin ? ' via Yahoo Finance' : ''}, delayed ~15 min.`} Not financial advice. Charts: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a>.<br />© {new Date().getFullYear()} LS Stocks &amp; Venustechnosoft. All rights reserved.</div>
           </aside>
         )}
         {(showWatch || view === 'newopp') && <WatchResizer folded={(view === 'ideas' || view === 'sectors') && ideasFilters} />}
@@ -374,19 +392,19 @@ export default function App() {
                   {([['chart', 'Chart'], ['overview', 'Overview']] as const).map(([id, label]) => (
                     <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
                   ))}
-                  {!isFuture(selected) && <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Option Chain</button>}
+                  {!offNse(selected) && <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Option Chain</button>}
                   <div className="grow" />
                   {tab === 'chart' && (
                     <button className={`splitbtn ${focus ? 'on' : ''}`} onClick={() => setFocus(!focus)} title={focus ? 'Show the watchlist, side menu and tools again (Esc)' : 'Quick view: hide the watchlist, side menu and drawing tools and keep only the chart with RSI and MACD'}>
                       {focus ? 'Exit quick view' : 'Quick view'}
                     </button>
                   )}
-                  {!focus && !selected.startsWith('^') && !isFuture(selected) && (
+                  {!focus && !selected.startsWith('^') && !offNse(selected) && (
                     <button className="splitbtn buybtn" title="Add shares you hold of this stock to your portfolio" onClick={() => buy(selected, q?.price)}>+ Add</button>
                   )}
                   {(!headOpen || focus) && <Price q={q} />}
                   <button className="arrowbtn" title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'} onClick={toggleHead}>{headOpen ? '▴' : '▾'}</button>
-                  {tab === 'chart' && !focus && !isFuture(selected) && (
+                  {tab === 'chart' && !focus && !offNse(selected) && (
                     <button className={`splitbtn ${chainPop ? 'on' : ''}`} onClick={() => setChainPop(!chainPop)} title="Show or hide the floating option chain over the chart">
                       Option chain: {chainPop ? 'On' : 'Off'}
                     </button>
@@ -418,7 +436,7 @@ export default function App() {
                   <div className={`fillcol panes ${split ? 'split' : ''}`}>
                     <ChartPane symbol={selected} quote={q} levels={sw?.levels} theme={theme} marketOpen={marketOpen}
                       cache={candleCache} defaultInterval="1d" compact={split} warm={!split} onHelp={openHelp} />
-                    {chainPop && !focus && !isFuture(selected) && <OptionChainPopup symbol={selected} price={q?.price} onClose={() => setChainPop(false)} onSettings={() => setView('settings')} />}
+                    {chainPop && !focus && !offNse(selected) && <OptionChainPopup symbol={selected} price={q?.price} onClose={() => setChainPop(false)} onSettings={() => setView('settings')} />}
                     {split && <SplitDivider />}
                     {split && (
                       <ChartPane symbol={selected} quote={q} levels={sw?.levels} theme={theme} marketOpen={marketOpen}
@@ -426,7 +444,7 @@ export default function App() {
                     )}
                   </div>
                 )}
-                {tab === 'chart' && showOi && !focus && !isFuture(selected) && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} onHelp={() => openHelp('12-option-chain-and-oi-analysis')} />}
+                {tab === 'chart' && showOi && !focus && !offNse(selected) && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} onHelp={() => openHelp('12-option-chain-and-oi-analysis')} />}
                 {tab === 'overview' && <div className="scrollarea">{access.edu ? <LessonPanel symbol={selected} /> : <SignalPanel symbol={selected} a={analysis} err={anErr} />}</div>}
               </>
             )}
@@ -463,7 +481,7 @@ export default function App() {
                 <span className="ico"><Icon name={r.icon} size={24} /></span><span>{r.id === 'ideas' ? 'Ideas' : r.label}</span>
               </button>
             ))}
-            <button className={moreOpen || ['home', 'newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
+            <button className={moreOpen || ['home', 'us', 'newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
               <span className="ico"><Icon name="more" size={24} />{rail.some((r) => r.badge) && <span className="redot" />}</span><span>More</span>
             </button>
           </nav>

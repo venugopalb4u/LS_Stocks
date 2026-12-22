@@ -68,13 +68,13 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  watchlist: () => req<WatchItem[]>('/api/watchlist'),
+  watchlist: (market = 'in') => req<WatchItem[]>(`/api/watchlist?market=${market}`),
   home: () => req<{ groups: HomeGroup[] }>('/api/home'),
-  add: (symbol: string, listId?: number) =>
+  add: (symbol: string, listId?: number, market = 'in') =>
     req<{ symbol: string }>('/api/watchlist', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ symbol, list_id: listId || null }),
+      body: JSON.stringify({ symbol, list_id: listId || null, market }),
     }),
   // the server sends the latest price as "price" beside the buy price, so it is renamed here
   portfolio: (symbol?: string) =>
@@ -84,9 +84,9 @@ export const api = {
   updateBuy: (id: number, b: BuyForm) => req<unknown>(`/api/portfolio/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }),
   deleteBuy: (id: number) => req<void>(`/api/portfolio/${id}`, { method: 'DELETE' }),
   portfolioPlan: () => req<PlanRow[]>('/api/portfolio/plan'),
-  lists: () => req<WatchList[]>('/api/lists'),
-  createList: (name: string) =>
-    req<WatchList>('/api/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }),
+  lists: (market = 'in') => req<WatchList[]>(`/api/lists?market=${market}`),
+  createList: (name: string, market = 'in') =>
+    req<WatchList>('/api/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, market }) }),
   renameList: (id: number, name: string) =>
     req<void>(`/api/lists/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }),
   deleteList: (id: number) => req<void>(`/api/lists/${id}`, { method: 'DELETE' }),
@@ -94,6 +94,7 @@ export const api = {
     req<void>(`/api/watchlist/${encodeURIComponent(symbol)}${listId ? `?list_id=${listId}` : ''}`, { method: 'DELETE' }),
   candles: (symbol: string, interval: string) =>
     req<Candles>(`/api/stocks/${encodeURIComponent(symbol)}/candles?interval=${interval}`),
+  chartEvents: (s: string) => req<ChartEvents>(`/api/stocks/${encodeURIComponent(s)}/chart-events`),
   analysis: (s: string) => req<Analysis>(`/api/stocks/${encodeURIComponent(s)}/signals`),
   news: (s: string) => req<NewsResp>(`/api/stocks/${encodeURIComponent(s)}/news`),
   ideas: () => req<Idea[]>('/api/ideas'),
@@ -119,7 +120,7 @@ export const api = {
     req<OptionChain>(`/api/options/${encodeURIComponent(s)}/chain${expiry ? `?expiry=${expiry}` : ''}`),
   optionExpiries: (s: string) => req<string[]>(`/api/options/${encodeURIComponent(s)}/expiries`),
   optionSignals: () => req<{ connected: boolean; items: Record<string, OptionSummary | null> }>('/api/options-signals'),
-  searchStocks: (q: string) => req<StockHit[]>(`/api/search?q=${encodeURIComponent(q)}`),
+  searchStocks: (q: string, market = 'in') => req<StockHit[]>(`/api/search?q=${encodeURIComponent(q)}&market=${market}`),
   brokerUse: (name: string) => req<void>(`/api/brokers/${name}/use`, { method: 'POST' }),
   brokerDisconnect: (name: string) => req<void>(`/api/brokers/${name}/disconnect`, { method: 'POST' }),
 }
@@ -254,6 +255,11 @@ export interface BrokerStatus {
 export interface HomeItem { symbol: string; name: string; unit: string; ok: boolean; price: number | null; change: number | null; change_pct: number | null; in_watchlist: boolean; inr?: { price: number; change: number; unit: string } | null; cur?: string; source?: string; contract?: string
   usd?: { symbol: string; unit: string; ok: boolean; price: number | null; change: number | null; change_pct: number | null; in_watchlist: boolean } }
 export interface HomeGroup { id: string; title: string; note?: string; items: HomeItem[] }
+export interface ChartEvents {
+  currency: string; dividends: { date: string; amount: number | null; future: boolean; estimate?: boolean }[]
+  results: { date: string; future: boolean; eps?: number | null; estimate?: number | null; surprise?: number | null }[]
+  splits: { date: string; ratio: number; text: string }[]
+}
 export interface BrokersInfo { active: string | null; brokers: BrokerStatus[] }
 
 /** FastAPI validation body from PUT /api/settings: { errors: { field: message } } */

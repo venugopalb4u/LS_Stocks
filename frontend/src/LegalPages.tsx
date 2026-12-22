@@ -1,3 +1,4 @@
+import Brand from './Brand'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BUSINESS as B, ONLINE_PAYMENTS } from './business'
 import { apiUrl } from './server'
@@ -15,6 +16,7 @@ export function LegalFooter() {
   return (
     <nav className="legalfoot" aria-label="Policies">
       {LEGAL_LINKS.map((l) => <a key={l.id} href={`/legal/${l.id}`} target="_blank" rel="noreferrer">{l.label}</a>)}
+      <span className="muted">© {new Date().getFullYear()} LS Stocks &amp; Venustechnosoft</span>
     </nav>
   )
 }
@@ -104,7 +106,7 @@ export default function LegalPage({ page }: { page: string }) {
   return (
     <div className="legalpage">
       <article>
-        <a className="logo" href="/"><span className="mark">LS</span> Stocks</a>
+        <a className="logo" href="/"><Brand /> Stocks</a>
         <h1>{title}</h1>
         <p className="muted">Last updated: {B.updated}</p>
         {PAGES[id]()}

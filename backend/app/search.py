@@ -87,6 +87,26 @@ def rank_indexes(q: str) -> list[dict]:
     return [t[2] for t in out]
 
 
+_US_EXCHANGES = {"NMS", "NYQ", "NGM", "NCM", "ASE", "PCX", "BTS", "NYS", "NAS"}
+_us_cache: dict[str, tuple[float, list]] = {}
+
+
+def search_us(q: str, limit: int = 8) -> list[dict]:
+    """US stocks and ETFs by name or ticker, from Yahoo's search."""
+    q = q.strip().lower()
+    if not q:
+        return []
+    hit = _us_cache.get(q)
+    if hit and time.time() - hit[0] < 3600:
+        return hit[1]
+    import yfinance as yf
+    rows = yf.Search(q, max_results=limit + 6, news_count=0).quotes
+    out = [{"symbol": x["symbol"], "name": x.get("shortname") or x.get("longname") or x["symbol"], "kind": "stock"}
+           for x in rows if x.get("quoteType") in ("EQUITY", "ETF") and x.get("exchange") in _US_EXCHANGES and "." not in x["symbol"]][:limit]
+    _us_cache[q] = (time.time(), out)
+    return out
+
+
 def search(q: str, limit: int = 8) -> list[dict]:
     idx = rank_indexes(q)[:5]
     try:

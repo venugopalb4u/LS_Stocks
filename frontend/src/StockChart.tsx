@@ -19,7 +19,7 @@ import { zigzag, zigzagDev } from './zigzag'
 import { useDrag } from './useDrag'
 import { bigVolumes } from './volume'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Candles, PivotType, Quote } from './api'
+import type { Candles, ChartEvents, PivotType, Quote } from './api'
 import { IndLegend, IndPopover, type OpenPop } from './IndicatorUi'
 import { macdSeries, rsiSeries, type IndSettings } from './indicatorCalc'
 import { byId, type ExtraInd, type IndDef, type Out, type Params } from './indicatorLib'
@@ -38,6 +38,7 @@ export interface Overlays {
   bb: boolean
   trend: boolean
   zigzag: boolean
+  events?: boolean // dividend, result and split circles along the bottom (default on)
   bigVolume?: boolean // thick bars on days that traded far more than usual
   bigVolumeTimes?: number // how many times the 20-bar average counts as big (default 2.5)
   oiLevels?: boolean // option-writer support and resistance lines from the OI analysis
@@ -49,6 +50,7 @@ interface Props {
   oi?: OiLevel[] // OI support / resistance lines to draw
   range?: (Range & { id: number }) | null // period picked under the chart
   buys?: { qty: number; price: number; bought_on: string }[] // recorded purchases of this stock
+  events?: ChartEvents | null // dividends and result dates to mark
   data: Candles
   chartType: 'candles' | 'line'
   overlays: Overlays
@@ -94,7 +96,7 @@ const TREND_AHEAD = 50
 
 const LIVE_STEP: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '2h': 7200, '4h': 14400 }
 
-export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme, range, oi }: Props) {
+export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, events, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme, range, oi }: Props) {
   const [pop, setPop] = useState<OpenPop | null>(null)
   const [paneTop, setPaneTop] = useState<{ rsi?: number; macd?: number }>({}) // y of each indicator pane, for its legend row
   const rsiIdx = showPanes && indSet.showRsi ? 1 : -1
@@ -155,7 +157,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     const intraday = data.interval !== '1d' && data.interval !== '1wk'
     const chart = createChart(box.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: pal.bg }, textColor: pal.text, panes: { separatorColor: pal.border } },
+      layout: { background: { type: ColorType.Solid, color: pal.bg }, textColor: pal.text, attributionLogo: false, panes: { separatorColor: pal.border } },
       grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: pal.border },
@@ -424,6 +426,80 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       createSeriesMarkers(main, marks.map(({ i, b }) => ({ time: t[i], position: 'belowBar' as const, shape: 'arrowUp' as const, color: '#7b1fa2', text: `B ${b.qty} @ ${b.price}` })))
     }
 
+    const evDots: { el: HTMLDivElement; time: number }[] = []
+    // our own mark in the bottom-left corner, where the charting library's logo used to be
+    const lsMark = document.createElement('div')
+    lsMark.className = 'lsmark'
+    lsMark.innerHTML = '<img src="/logo-full.svg" alt="LS" />'
+    labelBox.current?.appendChild(lsMark)
+    // Dividend (D), results (R) and split (S) circles along the bottom of the chart, one per date: filled for past dates, dashed for coming ones.
+    // Point at a circle for the details. They are placed by place() below, so they follow the chart when it is dragged or zoomed.
+    if (events && overlays.events !== false && n) {
+      const dayOf = (x: number) => new Date((x + 19800) * 1000).toISOString().slice(0, 10)
+      const lastDay = dayOf(t[n - 1])
+      const horizon = new Date((t[n - 1] + 19800 + 120 * 86400) * 1000).toISOString().slice(0, 10)
+      const where = (date: string): { time: number; price: number } | null => {
+        if (date > lastDay) return date > horizon ? null : { time: Date.parse(`${date}T00:00:00Z`) / 1000 + 12 * 3600 - 19800, price: data.close[n - 1] }
+        let i = t.findIndex((x) => dayOf(x) === date) // the day itself (its first bar intraday) ...
+        if (i < 0) for (let k = n - 1; k >= 0; k--) if (dayOf(t[k]) <= date) { i = k; break } // ... else the bar that covers it (weekly)
+        return i < 0 ? null : { time: t[i], price: data.close[i] }
+      }
+      const cur = events.currency
+      const money = (v: number | null | undefined) => (v === null || v === undefined ? '' : `${cur}${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`)
+      const nice = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+      const inDays = (date: string) => { const d = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.now()) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days` }
+      const line = (label: string, value: string) => `<div><span>${label}</span><b>${value}</b></div>`
+      const list: { time: number; price: number; kind: 'D' | 'R' | 'S'; future: boolean; html: string }[] = []
+      for (const d of events.dividends) {
+        const at = where(d.date)
+        if (!at) continue
+        const yld = d.amount && at.price ? ` (about ${((d.amount / at.price) * 100).toFixed(2)}% of the price)` : ''
+        list.push({ ...at, kind: 'D', future: d.future, html: `<h4>${d.future ? 'Coming dividend' : 'Dividend'}</h4>` + line('Ex-dividend date', `${nice(d.date)}${d.future ? ` (${inDays(d.date)})` : ''}`)
+          + (d.amount ? line(d.estimate ? 'Amount (last payout, not announced yet)' : 'Amount per share', `${money(d.amount)}${yld}`) : '')
+          + `<p>Own the share before the ex-dividend date to receive it. The price usually drops by about the dividend on that day.</p>` })
+      }
+      for (const r of events.results) {
+        const at = where(r.date)
+        if (!at) continue
+        const beat = r.surprise === null || r.surprise === undefined ? '' : r.surprise >= 0 ? `beat by ${r.surprise.toFixed(1)}%` : `missed by ${Math.abs(r.surprise).toFixed(1)}%`
+        list.push({ ...at, kind: 'R', future: r.future, html: `<h4>${r.future ? 'Results expected' : 'Results announced'}</h4>` + line(r.future ? 'Expected date' : 'Date', `${nice(r.date)}${r.future ? ` (${inDays(r.date)})` : ''}`)
+          + (r.estimate !== null && r.estimate !== undefined ? line('Analysts expect (EPS)', money(r.estimate)) : '')
+          + (r.eps !== null && r.eps !== undefined ? line('Reported (EPS)', `${money(r.eps)}${beat ? `, ${beat}` : ''}`) : '')
+          + (r.future ? '<p>The date can still change until the company confirms it. Prices often move sharply on results day.</p>' : '') })
+      }
+      for (const s of events.splits) {
+        const at = where(s.date)
+        if (at) list.push({ ...at, kind: 'S', future: false, html: `<h4>${s.ratio > 1 ? 'Stock split / bonus' : 'Reverse split'}</h4>` + line('Date', nice(s.date)) + line('Ratio', s.text)
+          + `<p>${s.ratio > 1 ? `Each share became ${s.ratio}. The share price fell to about 1/${s.ratio} of what it was, with the same total value.` : 'Shares were merged, so the price rose in proportion.'} The chart's earlier prices are already adjusted.</p>` })
+      }
+      if (list.length) {
+        const carrier = chart.addSeries(LineSeries, { color: 'rgba(0,0,0,0)', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false })
+        const pts = new Map<number, number>() // keeps the coming dates on the time axis so they can be placed
+        list.forEach((m) => pts.set(m.time, m.price))
+        carrier.setData([...pts].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time: time as UTCTimestamp, value })))
+        const tip = document.createElement('div')
+        tip.className = 'evtip'
+        labelBox.current?.appendChild(tip)
+        list.sort((a, b) => a.time - b.time).forEach((m) => {
+          const el = document.createElement('div')
+          el.className = `evdot ${m.kind} ${m.future ? 'soon' : ''}`
+          el.textContent = m.kind
+          el.addEventListener('mouseenter', () => {
+            tip.innerHTML = m.html
+            tip.style.display = 'block'
+            const box0 = labelBox.current?.getBoundingClientRect(), r = el.getBoundingClientRect()
+            if (!box0) return
+            const x = r.left - box0.left + r.width / 2
+            tip.style.left = `${Math.min(Math.max(x - tip.offsetWidth / 2, 4), box0.width - tip.offsetWidth - 4)}px`
+            tip.style.top = `${Math.max(r.top - box0.top - tip.offsetHeight - 8, 4)}px`
+          })
+          el.addEventListener('mouseleave', () => { tip.style.display = 'none' })
+          labelBox.current?.appendChild(el)
+          evDots.push({ el, time: m.time })
+        })
+      }
+    }
+
     if (levels) {
       const line2 = (price: number | undefined, color: string, title: string) =>
         price !== undefined && main.createPriceLine({ price, color, lineWidth: 2, lineStyle: LineStyle.Solid, axisLabelVisible: true, title })
@@ -533,6 +609,20 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
         Object.assign(v.bar.style, { left: `${x - wide / 2}px`, top: `${top}px`, width: `${wide}px`, height: `${Math.max(2, base - top)}px` })
         if (room) { v.tag.style.left = `${x}px`; v.tag.style.top = `${top - 2}px`; lastTagX = x }
       }
+      // the event circles sit just above the time axis; neighbours on the same day or week are set side by side
+      const evY = (box.current?.clientHeight ?? 0) - ts.height() - 22
+      let evLast = 34 // the LS mark takes the bottom-left corner
+      lsMark.style.top = `${evY - 1}px`
+      for (const d of evDots) {
+        const x = ts.timeToCoordinate(d.time as UTCTimestamp)
+        const show = x !== null && x > 6 && x < priceRight - 6
+        d.el.style.display = show ? 'flex' : 'none'
+        if (!show) continue
+        const xx = Math.max(x!, evLast + 19)
+        evLast = xx
+        d.el.style.left = `${xx}px`
+        d.el.style.top = `${evY}px`
+      }
       for (const l of pivLabels) {
         const x0 = ts.timeToCoordinate(l.start as UTCTimestamp)
         const x1 = ts.timeToCoordinate(l.end as UTCTimestamp)
@@ -562,7 +652,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       chartRef.current = null
       mainRef.current = null
     }
-  }, [data, buys, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme, range, oi])
+  }, [data, buys, events, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme, range, oi])
 
   // live tick: move the last bar's close/high/low
   useEffect(() => {
