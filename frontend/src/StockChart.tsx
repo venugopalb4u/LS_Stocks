@@ -236,7 +236,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       if (sw.length > 1) {
         const zs = chart.addSeries(LineSeries, { color: '#26a69a', lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false })
         // a point's colour paints the leg that starts at it: green when the next swing is higher, red when lower
-        zs.setData(sw.map((p, k) => ({ time: t[p.i], value: p.price, color: (sw[k + 1]?.price ?? p.price) >= p.price ? '#26a69a' : '#ef5350' })))
+        zs.setData(sw.map((p, k) => ({ time: t[p.i], value: p.price, color: (sw[k + 1]?.price ?? p.price) >= p.price ? '#26a69a' : '#ef5350' })).filter((x, k, a) => k === 0 || x.time > a[k - 1].time)) // a spike bar can be a swing high and a swing low at once
         createSeriesMarkers(zs, sw.filter((p) => p.label).map((p) => ({
           time: t[p.i], position: p.high ? 'aboveBar' as const : 'belowBar' as const, shape: 'circle' as const, size: 0.4,
           color: p.label === 'HH' || p.label === 'HL' ? '#26a69a' : '#ef5350', text: p.label,

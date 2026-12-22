@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import events as events_mod
 from . import indicators, lesson, market, news as news_mod, sectors
-from . import alerts as alerts_mod, auth, backtest, brokers, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
+from . import alerts as alerts_mod, auth, backtest, brokers, home as home_mod, mcx as mcx_mod, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
 from .analysis import analyze
 from .portfolio import router as portfolio_router
 from .logos import router as logo_router
@@ -440,9 +440,15 @@ async def ws_quotes(ws: WebSocket):
             data = await loop.run_in_executor(None, market.fetch_quotes, syms)
             open_ = market.is_market_open()
             await ws.send_json({"market_open": open_, "live_feed": brokers.label() or False, "quotes": data})
-            await asyncio.sleep((2 if brokers.active() else 5) if open_ else 30)
+            busy = open_ or (mcx_mod.is_open() and any(mcx_mod.is_mcx(s) for s in syms))  # MCX trades long after NSE closes
+            await asyncio.sleep((2 if brokers.active() else 5) if busy else 30)
     except (WebSocketDisconnect, RuntimeError):
         return
+
+
+@app.get("/api/home")
+def home(request: Request):
+    return home_mod.build(set(_watch_symbols(_me(request))))
 
 
 # ---------- candles + indicators ----------

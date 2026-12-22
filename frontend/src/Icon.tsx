@@ -1,5 +1,6 @@
 const P: Record<string, string> = {
   watch: 'M4 6h16M4 12h16M4 18h10',
+  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
   users: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8',
   chart: 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6',
   options: 'M4 5h16v14H4zM4 10h16M10 5v14M15 5v14',

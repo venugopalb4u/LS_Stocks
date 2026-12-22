@@ -16,6 +16,8 @@ run-all.cmd
 
 **Policy pages** (public): `/legal/terms`, `/legal/privacy`, `/legal/contact`. Put your name, address, email, phone and city in `frontend/src/business.ts`; blanks show as "[to be added]".
 
+**Home page:** the first screen after sign-in. Cards for NIFTY 50, BANK NIFTY and the commodities gold (per 10 g), silver (per kg) and crude oil (per barrel) as MCX futures in rupees, live from Upstox (`backend/app/mcx.py`; the symbol `MCX:GOLD` always means the nearest contract more than 3 days from expiry). Without an Upstox connection the cards fall back to Yahoo's delayed dollar futures with a rupee estimate. The list is in `backend/app/home.py`. A card opens the chart in a popup with an Add to watchlist button. US stocks come next.
+
 **Full access:** there is no trial or online payment. A user presses **Request full access**; you arrange payment offline, then press **Grant full access** on the Users page. Razorpay support is built but hidden (`ONLINE_PAYMENTS` in `frontend/src/business.ts`; it also needs the keys and prices in `backend/.env`, and brings back the pricing and refund pages).
 
 **Education mode:** new accounts see indicator explanations only (no BUY/SELL, levels, ideas or signal alerts) until the admin gives them Full features on the Users page (`SIGNUP_MODE` in `backend/.env`).

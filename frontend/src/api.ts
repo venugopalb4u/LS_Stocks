@@ -69,6 +69,7 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   watchlist: () => req<WatchItem[]>('/api/watchlist'),
+  home: () => req<{ groups: HomeGroup[] }>('/api/home'),
   add: (symbol: string, listId?: number) =>
     req<{ symbol: string }>('/api/watchlist', {
       method: 'POST',
@@ -250,6 +251,9 @@ export interface BrokerStatus {
   name: string; label: string; configured: boolean; connected: boolean; user: string; error: string
   redirect_uri: string; needs: string; console: string; supports_options: boolean
 }
+export interface HomeItem { symbol: string; name: string; unit: string; ok: boolean; price: number | null; change: number | null; change_pct: number | null; in_watchlist: boolean; inr?: { price: number; change: number; unit: string } | null; cur?: string; source?: string; contract?: string
+  usd?: { symbol: string; unit: string; ok: boolean; price: number | null; change: number | null; change_pct: number | null; in_watchlist: boolean } }
+export interface HomeGroup { id: string; title: string; note?: string; items: HomeItem[] }
 export interface BrokersInfo { active: string | null; brokers: BrokerStatus[] }
 
 /** FastAPI validation body from PUT /api/settings: { errors: { field: message } } */

@@ -8,7 +8,7 @@ import { oiLevels, oiSummary, type OiLevel } from './oiLevels'
 import { RANGES, type Range } from './ranges'
 import StockChart, { type Overlays } from './StockChart'
 import { chartColors, type Theme } from './theme'
-import { fmt, short } from './util'
+import { exchangeOf, fmt, isFuture, short } from './util'
 import { avgRatio, fmtVol } from './volume'
 
 export const INTERVALS = ['1m', '5m', '15m', '1h', '2h', '4h', '1d', '1wk']
@@ -143,7 +143,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
           }, 4000 + n * 3000))
       : []
     const intraday = interval !== '1d' && interval !== '1wk'
-    const t = window.setInterval(load, intraday && marketOpen ? 5000 : 300000)
+    const t = window.setInterval(load, intraday && (marketOpen || isFuture(symbol)) ? 5000 : 300000)
     return () => { cancelled = true; window.clearInterval(t); timers.forEach(window.clearTimeout) }
   }, [symbol, interval, marketOpen, cache, warm])
 
@@ -272,7 +272,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
       {err && <div className="banner">{err}</div>}
       <div className="chartwrap">
         <div className="ohlc">
-          <b>{short(symbol)}</b> · {INTERVAL_LABEL[interval]} · NSE
+          <b>{short(symbol)}</b> · {INTERVAL_LABEL[interval]} · {exchangeOf(symbol)}
           {last >= 0 && data && hover !== null && hover >= 0 && hover <= last && (
             <span className={ohlcCls}> &nbsp;O {fmt(data.open[bi])} &nbsp;H {fmt(data.high[bi])} &nbsp;L {fmt(data.low[bi])} &nbsp;C {fmt(data.close[bi])} &nbsp;{chg >= 0 ? '+' : ''}{fmt(chg)} ({chg >= 0 ? '+' : ''}{chgPct.toFixed(2)}%) &nbsp;Vol {fmtVol(data.volume[bi])}{avgRatio(data.volume, bi) !== null && ` (${avgRatio(data.volume, bi)!.toFixed(1)}× avg)`}</span>
           )}

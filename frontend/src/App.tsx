@@ -8,6 +8,7 @@ import BrokerMenu from './BrokerMenu'
 import HelpPage from './HelpPage'
 import NewOpportunityPage from './NewOpportunityPage'
 import BuyCheck from './BuyCheck'
+import HomePage from './HomePage'
 import ComparePopup from './ComparePopup'
 import Icon from './Icon'
 import OptionChainPopup from './OptionChainPopup'
@@ -28,10 +29,10 @@ import LessonPanel from './LessonPanel'
 import UsersPage from './UsersPage'
 import UserMenu from './UserMenu'
 import { useQuotes } from './useQuotes'
-import { cls, fmt, short } from './util'
+import { cls, exchangeOf, fmt, isFuture, short } from './util'
 import './App.css'
 
-type View = 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'users'
+type View = 'home' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'users'
 type Tab = 'chart' | 'overview'
 
 
@@ -96,7 +97,7 @@ export default function App() {
   const [search, setSearch] = useState('')
   const [addErr, setAddErr] = useState('')
   const [adding, setAdding] = useState(false)
-  const [view, setView] = useState<View>('chart')
+  const [view, setView] = useState<View>('home')
   const [filterHost, setFilterHost] = useState<HTMLElement | null>(null) // left panel that holds the New opportunity filters
   const [helpTopic, setHelpTopic] = useState('') // section of the guide to open
   const openHelp = (topic = '') => { setHelpTopic(topic); setView('help') }
@@ -232,6 +233,7 @@ export default function App() {
 
   const allRail: { id: string; icon: Parameters<typeof Icon>[0]['name']; label: string; on: boolean; go: () => void; badge?: number }[] = [
     { id: 'watch', icon: 'watch', label: 'Watchlist', on: showWatch, go: () => setShowWatch(!showWatch) },
+    { id: 'home', icon: 'home', label: 'Home', on: view === 'home', go: () => setView('home') },
     { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart', go: () => { setView('chart'); setTab('chart') } },
     { id: 'options', icon: 'options', label: 'OI Analysis', on: view === 'chart' && tab === 'chart' && showOi, go: () => { const on = view === 'chart' && tab === 'chart' && showOi; setView('chart'); setTab('chart'); setShowOi(!on) } },
     { id: 'portfolio', icon: 'portfolio', label: 'Portfolio', on: view === 'portfolio', go: () => { setBuyFor(null); setView('portfolio') } },
@@ -331,7 +333,7 @@ export default function App() {
                   onDragEnd={() => { setDragSym(''); setOverSym('') }}
                   onClick={() => (cmpMode ? toggleCmp(w.symbol) : open(w.symbol))}>
                   <div className="wl">
-                    <div>{cmpMode && <input type="checkbox" className="cmpcheck" aria-label={`Compare ${short(w.symbol)}`} checked={cmpSel.includes(w.symbol)} disabled={!cmpSel.includes(w.symbol) && cmpSel.length >= 3} title={!cmpSel.includes(w.symbol) && cmpSel.length >= 3 ? 'Three is the most: untick one first' : ''} onChange={() => toggleCmp(w.symbol)} onClick={(e) => e.stopPropagation()} />}<StockLogo symbol={w.symbol} /><b>{short(w.symbol)}</b> <span className="exch">NSE</span>
+                    <div>{cmpMode && <input type="checkbox" className="cmpcheck" aria-label={`Compare ${short(w.symbol)}`} checked={cmpSel.includes(w.symbol)} disabled={!cmpSel.includes(w.symbol) && cmpSel.length >= 3} title={!cmpSel.includes(w.symbol) && cmpSel.length >= 3 ? 'Three is the most: untick one first' : ''} onChange={() => toggleCmp(w.symbol)} onClick={(e) => e.stopPropagation()} />}<StockLogo symbol={w.symbol} /><b>{short(w.symbol)}</b> <span className="exch">{exchangeOf(w.symbol)}</span>
                       <button className={`star ${favs.includes(w.symbol) ? 'on' : ''}`} aria-pressed={favs.includes(w.symbol)} title={favs.includes(w.symbol) ? 'Remove from favourites' : 'Add to favourites'} onClick={(e) => { e.stopPropagation(); toggleFav(w.symbol) }} draggable={false}>{favs.includes(w.symbol) ? '★' : '☆'}</button></div>
                     {!access.edu && <div className="badges"><Badge s={sigs[w.symbol]?.swing} /><Badge s={sigs[w.symbol]?.long_term} long /></div>}
                   </div>
@@ -354,7 +356,8 @@ export default function App() {
         {(showWatch || view === 'newopp') && <WatchResizer folded={(view === 'ideas' || view === 'sectors') && ideasFilters} />}
 
         <main className="center">
-          {view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor ? `${buyFor.symbol}:${buyFor.at ?? ''}` : ''} prefill={buyFor} onOpen={open} onCheck={buy} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
+          {view === 'home' ? <div className="scrollarea"><HomePage onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
+            : view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor ? `${buyFor.symbol}:${buyFor.at ?? ''}` : ''} prefill={buyFor} onOpen={open} onCheck={buy} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'ideas' ? <div className="scrollarea"><IdeasPage onFilters={setIdeasFilters} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'opps' ? <div className="scrollarea"><Opportunities onOpen={open} /></div>
             : view === 'sectors' ? <div className="scrollarea"><Sectors onFilters={setIdeasFilters} onOpen={open} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
@@ -371,19 +374,19 @@ export default function App() {
                   {([['chart', 'Chart'], ['overview', 'Overview']] as const).map(([id, label]) => (
                     <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
                   ))}
-                  <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Option Chain</button>
+                  {!isFuture(selected) && <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Option Chain</button>}
                   <div className="grow" />
                   {tab === 'chart' && (
                     <button className={`splitbtn ${focus ? 'on' : ''}`} onClick={() => setFocus(!focus)} title={focus ? 'Show the watchlist, side menu and tools again (Esc)' : 'Quick view: hide the watchlist, side menu and drawing tools and keep only the chart with RSI and MACD'}>
                       {focus ? 'Exit quick view' : 'Quick view'}
                     </button>
                   )}
-                  {!focus && !selected.startsWith('^') && (
+                  {!focus && !selected.startsWith('^') && !isFuture(selected) && (
                     <button className="splitbtn buybtn" title="Add shares you hold of this stock to your portfolio" onClick={() => buy(selected, q?.price)}>+ Add</button>
                   )}
                   {(!headOpen || focus) && <Price q={q} />}
                   <button className="arrowbtn" title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'} onClick={toggleHead}>{headOpen ? '▴' : '▾'}</button>
-                  {tab === 'chart' && !focus && (
+                  {tab === 'chart' && !focus && !isFuture(selected) && (
                     <button className={`splitbtn ${chainPop ? 'on' : ''}`} onClick={() => setChainPop(!chainPop)} title="Show or hide the floating option chain over the chart">
                       Option chain: {chainPop ? 'On' : 'Off'}
                     </button>
@@ -393,7 +396,7 @@ export default function App() {
                       {split ? 'Single chart' : 'Split chart'}
                     </button>
                   )}
-                  <div className="sym"><StockLogo symbol={selected} /><h1>{short(selected)}</h1><span className="exch">NSE</span><span className="muted nmx">{name}</span></div>
+                  <div className="sym"><StockLogo symbol={selected} /><h1>{short(selected)}</h1><span className="exch">{exchangeOf(selected)}</span><span className="muted nmx">{name}</span></div>
                 </div>
 
                 {headOpen && !focus && <div className="stockhead">
@@ -415,7 +418,7 @@ export default function App() {
                   <div className={`fillcol panes ${split ? 'split' : ''}`}>
                     <ChartPane symbol={selected} quote={q} levels={sw?.levels} theme={theme} marketOpen={marketOpen}
                       cache={candleCache} defaultInterval="1d" compact={split} warm={!split} onHelp={openHelp} />
-                    {chainPop && !focus && <OptionChainPopup symbol={selected} price={q?.price} onClose={() => setChainPop(false)} onSettings={() => setView('settings')} />}
+                    {chainPop && !focus && !isFuture(selected) && <OptionChainPopup symbol={selected} price={q?.price} onClose={() => setChainPop(false)} onSettings={() => setView('settings')} />}
                     {split && <SplitDivider />}
                     {split && (
                       <ChartPane symbol={selected} quote={q} levels={sw?.levels} theme={theme} marketOpen={marketOpen}
@@ -423,7 +426,7 @@ export default function App() {
                     )}
                   </div>
                 )}
-                {tab === 'chart' && showOi && !focus && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} onHelp={() => openHelp('12-option-chain-and-oi-analysis')} />}
+                {tab === 'chart' && showOi && !focus && !isFuture(selected) && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} onHelp={() => openHelp('12-option-chain-and-oi-analysis')} />}
                 {tab === 'overview' && <div className="scrollarea">{access.edu ? <LessonPanel symbol={selected} /> : <SignalPanel symbol={selected} a={analysis} err={anErr} />}</div>}
               </>
             )}
@@ -460,7 +463,7 @@ export default function App() {
                 <span className="ico"><Icon name={r.icon} size={24} /></span><span>{r.id === 'ideas' ? 'Ideas' : r.label}</span>
               </button>
             ))}
-            <button className={moreOpen || ['newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
+            <button className={moreOpen || ['home', 'newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
               <span className="ico"><Icon name="more" size={24} />{rail.some((r) => r.badge) && <span className="redot" />}</span><span>More</span>
             </button>
           </nav>

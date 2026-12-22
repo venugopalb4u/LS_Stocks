@@ -1028,3 +1028,19 @@ button.tile:hover { filter: brightness(1.12); }
 .accessrow { font-size: 13px; }
 .subpill.sent { animation: none; background: var(--blue-soft); color: var(--blue); }
 .reqrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+
+/* Home page */
+.homegroup { margin-bottom: 10px; }
+.homecards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 6px; }
+.homecard { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); cursor: pointer; font: inherit; }
+.homecard:hover { border-color: var(--blue); background: var(--panel2); }
+.hcname { font-weight: 600; font-size: 13.5px; }
+.hcin { color: var(--blue); }
+.hcprice { font-size: 22px; font-variant-numeric: tabular-nums; }
+.hcchg { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.hcunit { font-size: 11px; }
+.hcinr { margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--line); width: 100%; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.hcinr small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.curswitch { display: inline-flex; margin-left: 12px; vertical-align: middle; border: 1px solid var(--field-bd); border-radius: 7px; overflow: hidden; }
+.curswitch button { border: 0; background: var(--panel); color: var(--text); padding: 3px 11px; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.curswitch button.on { background: var(--blue-soft); color: var(--blue); font-weight: 700; }

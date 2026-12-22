@@ -167,6 +167,9 @@ def instrument_key(symbol: str) -> str | None:
         return ins["idx"].get(INDEX_NAMES[symbol])
     if symbol.endswith(".NS"):
         return ins["eq"].get(symbol[:-3])
+    if symbol.startswith("MCX:"):
+        from . import mcx
+        return mcx.instrument_key(symbol)
     return None
 
 

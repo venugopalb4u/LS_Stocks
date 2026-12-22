@@ -54,7 +54,9 @@ def normalize_symbol(raw: str) -> str:
     s = raw.strip().upper().replace(" ", "")
     if not s:
         raise ValueError("Enter a symbol")
-    if s.startswith("^") or s.endswith(".NS") or s.endswith(".BO"):
+    if s.startswith("MCX:"):  # a commodity future on MCX, e.g. MCX:GOLD (see mcx.py)
+        return s
+    if s.startswith("^") or s.endswith(".NS") or s.endswith(".BO") or s.endswith("=F") or s.endswith("=X") or s == "DX-Y.NYB":  # =F: futures such as GC=F (gold); =X: currencies such as USDINR=X
         return s
     return s + ".NS"
 
@@ -74,7 +76,7 @@ def _to_frame(raw: pd.DataFrame) -> pd.DataFrame:
     idx = df.index
     idx = idx.tz_localize(IST) if idx.tz is None else idx.tz_convert(IST)
     df.index = idx
-    return df
+    return df[~df.index.duplicated(keep="last")].sort_index()  # some feeds (currencies) repeat a bar; the chart needs strictly rising times
 
 
 _GROUP = {"2h": 2, "4h": 4}
@@ -93,6 +95,9 @@ def _regroup(df: pd.DataFrame, hours: int) -> pd.DataFrame:
 
 
 def fetch_history(symbol: str, interval: str) -> pd.DataFrame:
+    if symbol.startswith("MCX:"):
+        from . import mcx
+        return _cached(("hist", symbol, interval), 4 if mcx.is_open() and interval != "1d" and interval != "1wk" else 300, lambda: mcx.history(symbol, interval))
     if interval in _GROUP:
         return _regroup(fetch_history(symbol, "1h"), _GROUP[interval])
     yf_interval, period = INTERVALS[interval]
@@ -182,21 +187,35 @@ def _yahoo_quotes(symbols: list[str]) -> dict[str, dict]:
 
 
 def fetch_quotes(symbols: list[str]) -> list[dict]:
-    """Real-time quotes from the connected broker, Yahoo (delayed) for everything else."""
+    """Real-time quotes from the connected broker, Yahoo (delayed) for everything else. MCX commodities come from Upstox only."""
     from . import brokers
     broker = brokers.active()
     live: dict[str, dict] = {}
-    if broker and symbols:
-        live = {q['symbol']: q for q in _cached((broker.NAME, tuple(sorted(symbols))), 1.5, lambda: broker.fetch_quotes(symbols))}
-    rest = [s for s in symbols if s not in live]
+    mcx_syms = [s for s in symbols if s.startswith("MCX:")]
+    others = [s for s in symbols if not s.startswith("MCX:")]
+    if mcx_syms:  # whichever broker is in use, commodities need the Upstox feed
+        from . import upstox
+        if upstox.connected():
+            live.update({q["symbol"]: q for q in _cached(("mcxq", tuple(sorted(mcx_syms))), 1.5, lambda: upstox.fetch_quotes(mcx_syms))})
+    if broker and others:
+        live.update({q['symbol']: q for q in _cached((broker.NAME, tuple(sorted(others))), 1.5, lambda: broker.fetch_quotes(others))})
+    rest = [s for s in others if s not in live]
     yq = _yahoo_quotes(rest) if rest else {}
     out = []
     for s in symbols:
-        out.append(live[s] if s in live else {**yq[s], 'source': 'yahoo'})
+        if s in live:
+            out.append(live[s])
+        elif s.startswith("MCX:"):
+            out.append({"symbol": s, "ok": False, "error": "Connect Upstox for MCX prices"})
+        else:
+            out.append({**yq[s], 'source': 'yahoo'})
     return out
 
 
 def display_name(symbol: str) -> str:
+    if symbol.startswith("MCX:"):
+        from . import mcx
+        return f"{mcx.NAMES.get(mcx.underlying(symbol), symbol)} (MCX)"
     def go():
         try:
             info = yf.Ticker(symbol).get_info()
@@ -209,6 +228,8 @@ def display_name(symbol: str) -> str:
 
 def get_profile(symbol: str) -> dict:
     """Company name, sector/industry and key fundamentals (cached for a day)."""
+    if symbol.startswith("MCX:"):
+        return {"name": symbol, "sector": None, "industry": None}
 
     def go():
         try:
