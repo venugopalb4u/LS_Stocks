@@ -1,5 +1,8 @@
 import { useEffect, useState, type MutableRefObject, type ReactNode } from 'react'
-import type { Candles } from './api'
+import { api, type Candles } from './api'
+import { mine } from './auth'
+import StockWheel from './StockWheel'
+import { pushRecent } from './recent'
 import ChartPane from './ChartPane'
 import type { Theme } from './theme'
 import { useDrag } from './useDrag'
@@ -12,10 +15,39 @@ const fitSize = (): { w: number; h: number } => ({ w: Math.min(1500, window.inne
 const fitPos = (z: { w: number; h: number }) => ({ x: Math.max(0, (window.innerWidth / scale() - z.w) / 2), y: Math.max(0, (window.innerHeight / scale() - z.h) / 2) })
 
 /** A movable, resizable chart window. `header` goes beside the stock name, `actions` to the right of it. */
-export default function ChartPopup({ symbol, header, actions, levels, startClean, theme, marketOpen, cache, onClose }: {
+/** Every stock in your lists (both markets), favourites first, for the switcher in the title bar. */
+function useChoices(current: string) {
+  const [all, setAll] = useState<{ symbol: string; name: string }[]>([])
+  useEffect(() => {
+    let off = false
+    Promise.all((['in', 'us'] as const).map((m) => Promise.all([api.lists(m).catch(() => []), api.watchlist(m).catch(() => [])])))
+      .then((parts) => {
+        const names = new Map<string, string>(), order: string[] = []
+        for (const [lists, items] of parts) {
+          for (const i of items) names.set(i.symbol, i.name)
+          for (const l of lists) for (const sy of l.symbols) if (!order.includes(sy)) order.push(sy)
+          for (const i of items) if (!order.includes(i.symbol)) order.push(i.symbol)
+        }
+        if (!off) setAll(order.map((symbol) => ({ symbol, name: names.get(symbol) ?? '' })))
+      })
+    return () => { off = true }
+  }, [])
+  let favs: string[] = []
+  try { favs = JSON.parse(localStorage.getItem(mine('ls-favs')) ?? '[]') } catch { /* none */ }
+  const fav = all.filter((x) => favs.includes(x.symbol)), rest = all.filter((x) => !favs.includes(x.symbol))
+  return { fav, rest, known: all.some((x) => x.symbol === current) }
+}
+
+export default function ChartPopup({ symbol: first, header, actions, levels, startClean, theme, marketOpen, cache, onClose }: {
   symbol: string; header?: ReactNode; actions?: ReactNode; levels?: { entry: number; stop?: number; target: number } | null
   startClean?: boolean; theme: Theme; marketOpen: boolean; cache: MutableRefObject<Map<string, Candles>>; onClose: () => void
 }) {
+  // the stock shown can be switched from the title bar; what the caller passed (levels, header, buttons) belongs to the first one only
+  const [symbol, setSymbol] = useState(first)
+  useEffect(() => setSymbol(first), [first])
+  const same = symbol === first
+  useEffect(() => { pushRecent(symbol) }, [symbol]) // remembered for the Home page's Recently viewed
+  const { fav, rest, known } = useChoices(symbol)
   const [size, setSize] = useState(fitSize)
   const { ref, setPos, handle, pos } = useDrag('ls-ideapop-pos', fitPos(size))
   // start centred whatever was saved earlier, and refit when the browser window changes size
@@ -43,15 +75,24 @@ export default function ChartPopup({ symbol, header, actions, levels, startClean
     <div className={`modalback${mode === 'min' ? ' passthru' : ''}`} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div ref={ref} className={`modalbox chartpop ${mode}`} style={boxStyle} role="dialog" aria-label={`${short(symbol)} chart`}>
         <div className="modalhead" {...handle} title="Drag to move; resize from the bottom-right corner">
-          <b>{short(symbol)}</b>{header}
+          <b>{short(symbol)}</b>
+          {(fav.length + rest.length > 0) && (
+            <select className="popswitch" value={symbol} title="Switch to another stock from your favourites and watchlists" onChange={(e) => setSymbol(e.target.value)}>
+              {!known && <option value={symbol}>{short(symbol)}</option>}
+              {fav.length > 0 && <optgroup label="Favourites">{fav.map((x) => <option key={x.symbol} value={x.symbol}>{short(x.symbol)}{x.name ? ` · ${x.name}` : ''}</option>)}</optgroup>}
+              {rest.length > 0 && <optgroup label="Watchlist">{rest.map((x) => <option key={x.symbol} value={x.symbol}>{short(x.symbol)}{x.name ? ` · ${x.name}` : ''}</option>)}</optgroup>}
+            </select>
+          )}
+          {same && header}
           <div className="grow" />
-          {actions}
+          {same && actions}
           <button className="iconbtn sm winbtn" title={mode === 'min' ? 'Restore' : 'Minimise to a title bar'} onClick={() => setMode(mode === 'min' ? 'normal' : 'min')}>{mode === 'min' ? '❐' : '–'}</button>
           <button className="iconbtn sm winbtn" title={mode === 'max' ? 'Restore the size' : 'Maximise to the full screen'} onClick={() => setMode(mode === 'max' ? 'normal' : 'max')}>{mode === 'max' ? '❐' : '☐'}</button>
           <button className="iconbtn sm" title="Close (Esc)" onClick={onClose}>×</button>
         </div>
+        <StockWheel symbols={[...fav, ...rest].map((x) => x.symbol)} value={symbol} onChange={setSymbol} />
         <div className="modalchart">
-          <ChartPane key={symbol} symbol={symbol} levels={levels} startClean={startClean}
+          <ChartPane key={symbol} symbol={symbol} levels={same ? levels : null} startClean={startClean}
             theme={theme} marketOpen={marketOpen} cache={cache} defaultInterval="1d" compact />
         </div>
       </div>

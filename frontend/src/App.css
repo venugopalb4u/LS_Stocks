@@ -1152,3 +1152,57 @@ button.tile:hover { filter: brightness(1.12); }
 .modalhead .winbtn { min-width: 28px; font-size: 15px; }
 @media (max-width: 760px) { .modalhead .winbtn { display: none; } }
 .modalbox.chartpop.min .modalhead { flex-wrap: nowrap; padding-bottom: 0; } .modalbox.chartpop.min .modalhead span { display: none; }
+
+/* chart popup: stock switcher in the title bar */
+.popswitch { max-width: 220px; min-width: 0; padding: 4px 6px; font-size: 13px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2, var(--panel)); color: var(--text); }
+@media (max-width: 760px) { .popswitch { max-width: 46vw; min-height: 36px; } }
+
+/* period buttons under the chart: smaller, and nudged in from the edge so rounded screen corners don't clip them */
+.rangebar { padding-left: 10px; }
+.rangebar button { font-size: 11px; padding: 2px 8px; }
+@media (max-width: 760px) { .rangebar { padding-left: 14px; } .rangebar button { font-size: 11.5px; padding: 2px 9px; min-width: 0; } }
+
+/* ---------- Stock wheel: swipe / scroll up and down to change stock. Phones (main chart and popups) and every chart popup ---------- */
+.swheel { display: none; flex-direction: column; align-items: center; width: 96px; padding: 2px 0; border-radius: 16px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.35); backdrop-filter: blur(6px); touch-action: none; user-select: none; -webkit-user-select: none; z-index: 35; }
+.modalbox.chartpop .swheel { display: flex; position: absolute; bottom: 44px; right: 76px; }
+.swarrow { border: 0 !important; background: none !important; color: var(--muted); font-size: 11px; line-height: 1; min-height: 22px !important; width: 100%; padding: 2px 0; cursor: pointer; }
+.swarrow:disabled { opacity: .25; cursor: default; }
+.swwin { height: 102px; width: 100%; overflow: hidden; position: relative; -webkit-mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent); mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent); }
+.swwin::after { content: ''; position: absolute; left: 6px; right: 6px; top: 34px; height: 34px; border-radius: 10px; border: 1.5px solid var(--blue); pointer-events: none; }
+.swtrack { transition: transform .32s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
+.swtrack.dragging { transition: none; }
+.swrow { height: 34px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 600; color: var(--muted); opacity: .45; transform: scale(.88); transition: opacity .25s, transform .25s, color .25s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; cursor: pointer; }
+.swrow.near { opacity: .7; transform: scale(.94); }
+.swrow.cur { opacity: 1; transform: scale(1.04); color: var(--text); font-weight: 800; font-size: 14px; }
+@media (max-width: 760px) {
+  .swheel { display: flex; position: fixed; right: 8px; bottom: calc(112px + env(safe-area-inset-bottom)); }
+  .modalbox.chartpop .swheel { position: absolute; bottom: 64px; right: 10px; }
+}
+.modalbox.chartpop.min .swheel { display: none; }
+.clearrec { display: inline-block; width: auto; margin-left: 10px; font-size: 12px; padding: 2px 6px; vertical-align: middle; }
+.hcnew { color: var(--blue); font-size: 11.5px; font-weight: 600; }
+
+/* chart popup: a coloured title bar that sets the window controls apart from the chart */
+.modalbox.chartpop { padding-top: 0; }
+.modalbox.chartpop .modalhead {
+  margin: 0 -14px 8px; padding: 9px 14px; flex-wrap: wrap; align-items: center;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--blue) 30%, var(--panel)) 0%, color-mix(in srgb, var(--blue) 12%, var(--panel)) 55%, color-mix(in srgb, #7c4dff 14%, var(--panel)) 100%);
+  border-bottom: 1px solid color-mix(in srgb, var(--blue) 40%, var(--line));
+  border-radius: 11px 11px 0 0; cursor: grab;
+}
+.modalbox.chartpop .modalhead:active { cursor: grabbing; }
+.modalbox.chartpop .modalhead > b { letter-spacing: .3px; }
+.modalbox.chartpop .modalhead .popswitch { background: color-mix(in srgb, var(--panel) 70%, transparent); border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); }
+.modalbox.chartpop .modalhead > .iconbtn { border-radius: 8px; border: 1px solid transparent; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); min-width: 30px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+.modalbox.chartpop .modalhead > .iconbtn:hover { background: color-mix(in srgb, var(--blue) 30%, transparent); }
+.modalbox.chartpop .modalhead > .iconbtn[title^="Close"]:hover { background: #e5484d; color: #fff; }
+.modalbox.chartpop.min .modalhead { margin-bottom: 0; border-bottom: 0; border-radius: 11px; }
+.modalbox.chartpop.max .modalhead { border-radius: 0; }
+@media (max-width: 760px) { .modalbox.chartpop .modalhead { margin: 0 -8px 6px; padding: 8px 10px; border-radius: 17px 17px 0 0; } }
+
+/* side menu: as wide as its longest label word ("opportunity", "Watchlist"), so no text is cut off */
+@media (min-width: 1001px) {
+  .rail { width: min-content; min-width: 46px; box-sizing: content-box; }
+  .rail button { padding-left: 5px; padding-right: 5px; text-align: center; }
+  .rail .rl { white-space: normal; overflow-wrap: normal; word-break: normal; }
+}

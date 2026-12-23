@@ -12,6 +12,7 @@ import BuyCheck from './BuyCheck'
 import HomePage from './HomePage'
 import ComparePopup from './ComparePopup'
 import Icon from './Icon'
+import StockWheel from './StockWheel'
 import OptionChainPopup from './OptionChainPopup'
 import OiAnalysis from './OiAnalysis'
 import IdeasPage from './IdeasPage'
@@ -444,6 +445,7 @@ export default function App() {
                     )}
                   </div>
                 )}
+                {tab === 'chart' && view === 'chart' && mobile && !showWatch && !focus && !split && <StockWheel symbols={listItems.map((i) => i.symbol)} value={selected} onChange={setSelected} />}
                 {tab === 'chart' && showOi && !focus && !offNse(selected) && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} onHelp={() => openHelp('12-option-chain-and-oi-analysis')} />}
                 {tab === 'overview' && <div className="scrollarea">{access.edu ? <LessonPanel symbol={selected} /> : <SignalPanel symbol={selected} a={analysis} err={anErr} />}</div>}
               </>

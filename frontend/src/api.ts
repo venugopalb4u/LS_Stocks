@@ -95,6 +95,7 @@ export const api = {
   candles: (symbol: string, interval: string) =>
     req<Candles>(`/api/stocks/${encodeURIComponent(symbol)}/candles?interval=${interval}`),
   chartEvents: (s: string) => req<ChartEvents>(`/api/stocks/${encodeURIComponent(s)}/chart-events`),
+  quotes: (symbols: string[]) => req<{ quotes: Quote[] }>(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`),
   analysis: (s: string) => req<Analysis>(`/api/stocks/${encodeURIComponent(s)}/signals`),
   news: (s: string) => req<NewsResp>(`/api/stocks/${encodeURIComponent(s)}/news`),
   ideas: () => req<Idea[]>('/api/ideas'),
