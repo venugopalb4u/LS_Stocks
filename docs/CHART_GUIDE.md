@@ -149,7 +149,7 @@ Click anywhere outside the menu to close it.
 A trend line fitted to the bars **on screen**, with an upper and a lower line around it.
 
 - Outer lines are thick, the middle line is thin and dotted.
-- It is **projected the next 50 candles** (dotted, on every timeframe) so you can see where the trend and its upper and lower levels are heading. The chart keeps room on the right for it.
+- It is **projected the next 100 candles** (dotted edges, on every timeframe, with the same slope as the channel) so you can see where the trend and its upper and lower levels are heading. The chart keeps room on the right for it.
 - **It follows the view.** Zoom, scroll, or switch to weekly and it is recalculated for the bars you now see.
 
 **How to use it:** price riding the lower line in an uptrend is a pullback entry area; price at the upper line is a place to be careful.
@@ -608,7 +608,7 @@ The list refreshes every 20 seconds. Prices are real-time when a broker is conne
 
 ## 23. Using LS Stocks on your phone (Android app)
 
-**Where is the file?** In the project folder `LS_Stocks\mobile\`, named `app-ls-stocks_<MMddyyyyHHmm>.apk` (for example `app-ls-stocks_121820261550.apk`). Use the newest one. A rebuild writes a fresh file in `frontend\android\app\build\outputs\apk\debug\app-debug.apk`, which is then copied into `mobile\`.
+**Where is the file?** In the project folder `LS_Stocks\mobile\`, named `app-ls-stocks_<MMddyyyyHHmm>.apk` (for example `app-ls-stocks_122320261225.apk`). Use the newest one. A rebuild writes a fresh file in `frontend\android\app\build\outputs\apk\debug\app-debug.apk`, which is then copied into `mobile\`.
 
 **Install and connect, step by step**
 1. On the PC, double-click `run-backend-phone.cmd` and leave its window open. If Windows asks, allow it on **Private** networks.
@@ -878,7 +878,7 @@ Click any tile to see its chart in a movable popup, with **+ Add** to put it on 
 
 ## 25. Dividend, result and split circles
 
-Along the **bottom of the chart**, just above the dates, small circles mark corporate events. **Point at a circle** (or tap it) for the details.
+Along the **bottom of the volume bars** (just above RSI and MACD), small circles mark corporate events. **Point at a circle** (or tap it) for the details.
 
 | Circle | Meaning | The popup shows |
 |---|---|---|
@@ -903,3 +903,36 @@ Tick or untick **Dividends and results** in the **Indicators** menu to show or h
 **Admin.** Administrators always have full access. They manage users, requests and roles on the **Users** page.
 
 **Broker login.** Connecting a broker for live prices (Settings) is **admin only**. Regular users do not see the broker card, the broker name or the **Needs Upstox** hints, and the server refuses broker actions from them. All users share the live prices the admin enables.
+
+## 27. Screen sizes: phone, tablet, laptop and big monitor
+
+The app lays itself out for the screen it is on. Nothing needs to be dragged or resized by hand.
+
+- **Phone (up to 760 px wide).** A bottom bar (Watchlist, Chart, Portfolio, Ideas, More) replaces the side menu. The chart header is slim: the price and signal band are collapsed (the small arrow next to the price opens them), and the chart controls are **one row of icons**: timeframe (a dropdown), Candles / Line (one icon that flips), **Indicators** (sliders icon with a count), **ƒx** (formula, with a count), **Clean** (eraser) and **Save** (disk). Chart popups fill the screen under the top bar, with a large close button. The watchlist footer is hidden to save room.
+- **Tablet (761 to 1000 px).** The menu runs across the top and all items share the width, so none is cut off.
+- **Laptop (1001 to 1799 px).** The standard layout. The side menu on the right is **as wide as its longest label**, so words such as "opportunity" and "Watchlist" always fit.
+- **Big monitors.** From 1800 px the whole app is scaled up (15%, then 35% from 2300 px and 70% from 3000 px) so text and buttons stay comfortable instead of tiny.
+
+## 28. Chart popups: switching stocks, minimise and maximise
+
+A stock opened from Home, Trade ideas, New opportunity, Portfolio and similar pages appears in a chart popup.
+
+- **Opens at the right size.** The popup is sized to your browser window (about 94% wide and 90% tall, centred) every time, and refits if the window changes. It does not remember a size you once dragged it to.
+- **Coloured title bar.** The stock name, the stock switcher, the **minimise (–)**, **maximise (☐)** and **close (×)** buttons sit on a blue bar that separates them from the chart. Drag the bar to move the window. Esc closes it.
+- **Maximise** fills the whole screen; press it again to go back. **Minimise** shrinks the popup to its title bar in the bottom-right corner (the chart stays loaded and the page behind stays usable); press the restore button to bring it back.
+- **Switch stock without leaving.** The dropdown next to the name lists your **favourites first, then every stock in your watchlists** (Indian and US). Pick one and the chart changes. The entry / stop / target lines and the Add button belong to the stock you opened first, so they are hidden after you switch.
+- **Stock wheel (bottom right).** A small spinner shows the previous, current and next stock. **Swipe or scroll up** for the next stock and **down** for the previous one, or tap the faded rows or the ▲ ▼ arrows. The chart changes at once and the names slide smoothly. On a phone the same wheel appears on the **Chart** screen (not in split view or while the watchlist is open) within thumb reach.
+- **Period buttons.** 1D, 5D, 1M, 3M, 6M, 1Y and 5Y under the chart are smaller and set in from the edge so a rounded phone screen does not clip them.
+
+## 29. Recently viewed (Home page)
+
+The top of the **Home** page lists the stocks whose charts you opened lately, newest first (up to 12, kept in your browser, separate for each user). Indices, commodities and currencies are not included.
+
+Each card shows today's price and change, and a marker: a blue tick means the stock is already in a watchlist, **+ add** means it is not. Click a card to open its chart popup; if you like it, press **+ Add to List** there. **Clear** next to the heading forgets the list. The section is hidden until you have opened a stock.
+
+## 30. Chart changes in this release
+
+- The **trend channel is projected 100 candles ahead** as two dotted edges with the same slope as the channel (the middle line is not projected). Before, a squeezed projection made the dotted lines look almost vertical.
+- The **D / R / S circles** (dividends, results, splits) now sit at the bottom of the **volume bars**, above RSI and MACD, instead of along the bottom of the whole chart.
+- On a phone the chart used to keep a zoom saved before the screen had settled and could show only the last few weeks or the empty future. The view now fits itself until you zoom or drag it yourself.
+
