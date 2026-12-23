@@ -92,7 +92,7 @@ function buyTitle(qty: number, avg: number, price: number) {
 const MIN_PANE = 120
 
 /** How many candles ahead the trend channel is projected. */
-const TREND_AHEAD = 50
+const TREND_AHEAD = 100
 
 const LIVE_STEP: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '2h': 7200, '4h': 14400 }
 
@@ -254,7 +254,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     const span = windowSecs[data.interval] ?? 60 * DAY
     const from = n ? t.findIndex((x) => x >= t[n - 1] - span) : 0
 
-    // the trend line and channel are projected the next 50 candles on every timeframe, so the direction and levels can be read ahead
+    // the trend line and channel are projected the next 100 candles on every timeframe, so the direction and levels can be read ahead
     const ext = overlays.trend ? TREND_AHEAD : 0
     const stepSecs = n > 1 ? t[n - 1] - t[n - 2] : 86400
     const future = ext ? futureTimes(t[n - 1], stepSecs, ext, data.interval) : []
@@ -326,7 +326,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       const tMid = trendOn ? mk('#26a69a', 1, LineStyle.Dashed) : null
       const tUp = trendOn ? mk('#26a69a', 2, LineStyle.Solid) : null
       const tLo = trendOn ? mk('#26a69a', 2, LineStyle.Solid) : null
-      const pMid = trendOn && future.length ? mk('#26a69a', 1, LineStyle.Dotted) : null
+      const pMid: ISeriesApi<'Line'> | null = null // the middle line is not projected: only the channel edges are extended
       const pUp = trendOn && future.length ? mk('#26a69a', 2, LineStyle.Dotted, true) : null
       const pLo = trendOn && future.length ? mk('#26a69a', 2, LineStyle.Dotted, true) : null
       const fut100 = rangeOn ? futureTimes(t[n - 1], stepSecs, 100, data.interval) : []
@@ -353,10 +353,13 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
         for (const x of [tMid, tUp, tLo, pMid, pUp, pLo]) x?.applyOptions({ color })
         const seg = (x: ISeriesApi<'Line'>, off: number) => x.setData([{ time: t[a], value: icpt + off }, { time: t[b], value: icpt + slope * (m - 1) + off }])
         seg(tMid, 0); seg(tUp, band); seg(tLo, -band)
-        if (b >= n - 1 && future.length && pMid && pUp && pLo) {
-          const end = future[future.length - 1] as UTCTimestamp
-          const proj = (x: ISeriesApi<'Line'>, off: number) => x.setData([{ time: t[n - 1], value: icpt + slope * (m - 1) + off }, { time: end, value: icpt + slope * (m - 1 + future.length) + off }])
-          proj(pMid, 0); proj(pUp, band); proj(pLo, -band)
+        if (b >= n - 1 && future.length && pUp && pLo) {
+          // one point for every future candle (not just the two ends), so the channel keeps the same slope and is drawn 100 bars wide
+          const proj = (x: ISeriesApi<'Line'>, off: number) => x.setData([
+            { time: t[n - 1], value: icpt + slope * (m - 1) + off },
+            ...future.map((ft, k) => ({ time: ft as UTCTimestamp, value: icpt + slope * (m - 1 + k + 1) + off })),
+          ])
+          proj(pUp, band); proj(pLo, -band)
           const endV = (off: number) => icpt + slope * (m - 1 + future.length) + off
           levelsRef.current.push({ name: 'Res', price: endV(band) }, { name: 'Sup', price: endV(-band) })
         } else clear(pMid, pUp, pLo)
@@ -609,10 +612,11 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
         Object.assign(v.bar.style, { left: `${x - wide / 2}px`, top: `${top}px`, width: `${wide}px`, height: `${Math.max(2, base - top)}px` })
         if (room) { v.tag.style.left = `${x}px`; v.tag.style.top = `${top - 2}px`; lastTagX = x }
       }
-      // the event circles sit just above the time axis; neighbours on the same day or week are set side by side
-      const evY = (box.current?.clientHeight ?? 0) - ts.height() - 22
-      let evLast = 34 // the LS mark takes the bottom-left corner
-      lsMark.style.top = `${evY - 1}px`
+      // the event circles sit along the bottom of the price / volume pane (above RSI, MACD and the time axis); neighbours on the same day or week are set side by side
+      const markY = (box.current?.clientHeight ?? 0) - ts.height() - 22
+      const evY = priceH - 21
+      let evLast = 0
+      lsMark.style.top = `${markY - 1}px`
       for (const d of evDots) {
         const x = ts.timeToCoordinate(d.time as UTCTimestamp)
         const show = x !== null && x > 6 && x < priceRight - 6

@@ -47,5 +47,5 @@ export function useDrag(key: string, initial: Pos) {
       e.preventDefault()
     },
   }
-  return { ref, pos, handle }
+  return { ref, pos, setPos, handle }
 }

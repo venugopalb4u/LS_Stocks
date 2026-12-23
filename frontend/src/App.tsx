@@ -368,7 +368,7 @@ export default function App() {
                 </li>
               )}
             </ul>
-            <div className="foot">{liveFeed ? `Real-time prices${access.admin ? ` via ${liveFeed}` : ''}.` : `Prices${access.admin ? ' via Yahoo Finance' : ''}, delayed ~15 min.`} Not financial advice. Charts: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a>.<br />© {new Date().getFullYear()} LS Stocks &amp; Venustechnosoft. All rights reserved.</div>
+            <div className="foot">Not financial advice. Charts: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noreferrer">TradingView</a><br />© {new Date().getFullYear()} LS Stocks &amp; Venustechnosoft</div>
           </aside>
         )}
         {(showWatch || view === 'newopp') && <WatchResizer folded={(view === 'ideas' || view === 'sectors') && ideasFilters} />}
