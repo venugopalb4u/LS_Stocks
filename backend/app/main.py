@@ -608,6 +608,13 @@ def trade_ideas(request: Request):
     return [{**c, "swing": newopps.swing_view(c["symbol"]), "in_watchlist": c["symbol"] in mine} for c in ideas_mod.scan()]
 
 
+@app.get("/api/fii-deals")
+def fii_deals(who: str = Query("fii")):
+    """Large deals by foreign funds from NSE's bulk and block deal files, per day (latest first). Approximate: funds are recognised by name."""
+    from . import fiideals
+    return fiideals.deals(who="dii" if who == "dii" else "fii")
+
+
 @app.get("/api/new-opportunities")
 def new_opportunities(request: Request):
     """Per-stock measurements (trend, swing levels, volume, RSI, MACD) for the New opportunity page, which filters them."""

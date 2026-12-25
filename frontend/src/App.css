@@ -1730,3 +1730,90 @@ button.tile:hover { filter: brightness(1.12); }
   .watchpanel .wfchip { font-size: 12px; line-height: 21px; padding: 0 12px; }
   .watchpanel .wfsigs { gap: 6px; }
 }
+
+/* chart header: icon buttons in one pill, labels only where there is room */
+.tabs2 { flex-wrap: nowrap; min-width: 0; }
+.tabs2 .tbtools { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--panel) 70%, transparent); flex: none; }
+.tabs2 .tbtn { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 8px; padding: 4px 7px; line-height: 16px; background: none; color: var(--muted); font-size: 11.5px; font-weight: 500; cursor: pointer; margin: 0; border-bottom: 0; min-height: 0; transition: background .15s, color .15s; }
+.tabs2 .tbtn:hover { background: var(--blue-soft); color: var(--blue); }
+.tabs2 .tbtn.on { background: var(--blue-soft); color: var(--blue); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 35%, transparent); }
+.tabs2 .tbtn .tbl { display: none; }
+.tabs2 .tbtn .tbl.show { display: inline; }
+.tabs2 .tbtn.addbtn { background: #0d6a46; color: #fff; padding: 4px 10px; border-radius: 8px; margin: 0; flex: none; }
+.tabs2 .tbtn.addbtn:hover { filter: brightness(1.12); background: #0d6a46; color: #fff; }
+.tabs2 .sym { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+.tabs2 .sym .nmx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 20ch; }
+.tabs2 .sym h1 { white-space: nowrap; }
+@media (min-width: 1500px) { .tabs2 .tbtn .tbl { display: inline; } }
+@media (max-width: 760px) {
+  .tabs2 { gap: 8px; }
+  .tabs2 .tbtn { padding: 6px 9px; }
+  .tabs2 .tbtn.addbtn { padding: 6px 10px; }
+  .tabs2 .tbtn.addbtn .tbl.show { display: none; }
+}
+
+/* signal band: rounded pills with a status dot */
+.stockhead .chip { border-radius: 999px; padding-left: 9px; padding-right: 10px; }
+.stockhead .chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; opacity: .85; }
+.stockhead .chip.buy { color: #0d6a46; } .stockhead .chip.sell { color: #c0262d; }
+.stockhead .chip > * { color: var(--text); }
+@media (max-width: 760px) {
+  .tabs2 { gap: 9px; overflow: hidden; }
+  .tabs2 > button:not(.tbtn) { white-space: nowrap; font-size: 12.5px; }
+  .tabs2 .sym { display: none; }
+  .tabs2 .price { flex-direction: row; align-items: baseline; gap: 5px; white-space: nowrap; }
+  .tabs2 .price small { display: none; }
+  .tabs2 .tbtn { padding: 4px 8px; }
+  .tabs2 .tbtn.addbtn { padding: 4px 8px; }
+  .tabs2 .tbtools { margin-left: auto; }
+  .tabs2 .grow { display: none; }
+}
+@media (max-width: 760px) {
+  .tabs2 { gap: 6px; padding-left: 8px; padding-right: 6px; }
+  .tabs2 > button:not(.tbtn) { font-size: 12px; }
+  .tabs2 .price .pv { font-size: 11px; }
+  .tabs2 .tbtn, .tabs2 .tbtn.addbtn { padding: 4px 6px; }
+  .tabs2 .tbtools { padding: 1px; }
+}
+@media (max-width: 760px) {
+  .tabs2 { gap: 5px; padding-left: 6px; padding-right: 4px; }
+  .tabs2 > button:not(.tbtn) { font-size: 11.5px; padding-left: 0; padding-right: 0; }
+  .tabs2 .price .pv { font-size: 10.5px; }
+  .tabs2 .price .tri { display: none; }
+  .tabs2 .tbtn, .tabs2 .tbtn.addbtn { padding: 3px 5px; }
+  .tabs2 .tbtn svg { width: 14px; height: 14px; }
+}
+@media (max-width: 760px) { .tabs2 { padding-left: 9px; padding-right: 5px; gap: 4px; } .tabs2 > button:not(.tbtn) { font-size: 11px; } }
+@media (max-width: 760px) { .tabs2 > button:not(.tbtn) { font-size: 12px; } .tabs2 { gap: 7px; } }
+@media (max-width: 760px) { .tabs2 { gap: 5px; padding-right: 8px; } .tabs2 .tbtools { margin-left: 0; } .tabs2 .grow { display: block; flex: 1; min-width: 0; } .tabs2 .price { flex: none; } }
+
+/* Home: volume spikes */
+.spikedays { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; margin: 2px 0 4px; max-width: 100%; overflow-x: auto; }
+.spikedays button { border: 0; background: none; color: var(--muted); border-radius: 8px; padding: 3px 10px; font-size: 11px; cursor: pointer; min-height: 0; white-space: nowrap; }
+.spikedays button.on { background: var(--blue-soft); color: var(--blue); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 35%, transparent); font-weight: 600; }
+.spikenote { font-size: 11px; padding: 4px 2px; }
+.spikex { font-size: 10px; font-weight: 700; padding: 0 6px; border-radius: 999px; margin-top: 2px; }
+.spikex.up { background: color-mix(in srgb, #16a34a 16%, transparent); color: #15803d; }
+.spikex.dn { background: color-mix(in srgb, #dc2626 16%, transparent); color: #b91c1c; }
+@media (max-width: 760px) { .spikedays button { padding: 5px 10px; font-size: 12px; } .spikex { font-size: 11px; } .spikenote { font-size: 12px; } }
+
+/* chart popup: the name appears once (title bar) - no dropdown, no repeated symbol in the chart legend; slimmer title bar */
+.modalbox.chartpop .modalhead .popswitch { display: none; }
+.modalbox.chartpop .ohlc .ohsym, .modalbox.chartpop .ohlc .ohsep { display: none; }
+.modalbox.chartpop .modalhead { padding: 4px 12px; margin-bottom: 4px; gap: 8px; flex-wrap: nowrap; }
+.modalbox.chartpop .modalhead > b { font-size: 14px; }
+.modalbox.chartpop .modalhead span { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.modalbox.chartpop .modalhead .idbtn, .modalbox.chartpop .modalhead button:not(.iconbtn) { font-size: 11.5px; padding: 3px 10px; min-height: 24px; }
+.modalbox.chartpop .modalhead > .iconbtn, .modalbox.chartpop .modalhead > .iconbtn.winbtn { min-width: 24px; min-height: 24px; width: 24px; height: 24px; font-size: 13px; padding: 0; border-radius: 7px; }
+.modalbox.chartpop .modalhead > .iconbtn[title^="Close"] { font-size: 16px; }
+@media (max-width: 760px) {
+  .modalbox.chartpop .modalhead { padding: 3px 8px; margin-bottom: 2px; }
+  .modalbox.chartpop .modalhead > b { font-size: 13px; }
+  .modalbox.chartpop .modalhead span { font-size: 10.5px; }
+  .modalbox.chartpop .modalhead .idbtn, .modalbox.chartpop .modalhead button:not(.iconbtn) { font-size: 10.5px; padding: 2px 7px; min-height: 22px; }
+}
+.spikeside { margin-left: 6px; }
+.spikeside button.buy.on { background: color-mix(in srgb, #16a34a 18%, transparent); color: #15803d; box-shadow: inset 0 0 0 1px color-mix(in srgb, #16a34a 40%, transparent); }
+.spikeside button.sell.on { background: color-mix(in srgb, #dc2626 16%, transparent); color: #b91c1c; box-shadow: inset 0 0 0 1px color-mix(in srgb, #dc2626 40%, transparent); }
+@media (max-width: 760px) { .spikeside { margin-left: 0; display: flex; } }
+@media (max-width: 760px) { .tabs2 { margin-left: 0; margin-right: 0; padding-left: 8px; padding-right: 8px; gap: 6px; } }

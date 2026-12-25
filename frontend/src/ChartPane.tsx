@@ -295,7 +295,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
       {err && <div className="banner">{err}</div>}
       <div className="chartwrap">
         <div className="ohlc">
-          <b>{short(symbol)}</b> · {INTERVAL_LABEL[interval]} · {exchangeOf(symbol)}
+          <b className="ohsym">{short(symbol)}</b><span className="ohsep"> · </span>{INTERVAL_LABEL[interval]} · {exchangeOf(symbol)}
           {last >= 0 && data && hover !== null && hover >= 0 && hover <= last && (
             <span className={ohlcCls}> &nbsp;O {fmt(data.open[bi])} &nbsp;H {fmt(data.high[bi])} &nbsp;L {fmt(data.low[bi])} &nbsp;C {fmt(data.close[bi])} &nbsp;{chg >= 0 ? '+' : ''}{fmt(chg)} ({chg >= 0 ? '+' : ''}{chgPct.toFixed(2)}%) &nbsp;Vol {fmtVol(data.volume[bi])}{avgRatio(data.volume, bi) !== null && ` (${avgRatio(data.volume, bi)!.toFixed(1)}× avg)`}</span>
           )}

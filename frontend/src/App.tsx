@@ -35,7 +35,7 @@ import { useQuotes } from './useQuotes'
 import { cls, exchangeOf, fmt, offNse, short } from './util'
 import './App.css'
 
-type View = 'home' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'users'
+type View = 'home' | 'spikes' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'users'
 type Tab = 'chart' | 'overview'
 type WfSort = 'default' | 'az' | 'za' | 'price_lo' | 'price_hi' | 'pct_hi' | 'pct_lo' | 'val_hi' | 'val_lo'
 const WF_SORTS: [WfSort, string][] = [['default', 'My order'], ['az', 'A → Z'], ['za', 'Z → A'], ['price_lo', 'Price: low to high'], ['price_hi', 'Price: high to low'], ['pct_hi', '% change: gainers first'], ['pct_lo', '% change: losers first'], ['val_hi', 'Change ₹: highest first'], ['val_lo', 'Change ₹: lowest first']]
@@ -286,8 +286,9 @@ export default function App() {
   const lt = analysis?.long_term
 
   const allRail: { id: string; icon: Parameters<typeof Icon>[0]['name']; label: string; on: boolean; go: () => void; badge?: number }[] = [
-    { id: 'watch', icon: 'watch', label: 'Watchlist', on: showWatch, go: () => setShowWatch(!showWatch) },
     { id: 'home', icon: 'home', label: 'Home', on: view === 'home', go: () => setView('home') },
+    { id: 'spikes', icon: 'spike', label: 'Volume spikes', on: view === 'spikes', go: () => setView('spikes') },
+    { id: 'watch', icon: 'watch', label: 'Watchlist', on: showWatch, go: () => setShowWatch(!showWatch) },
     { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart' && mkt === 'in', go: () => { setMkt('in'); setView('chart'); setTab('chart') } },
     { id: 'us', icon: 'globe', label: 'US stocks', on: view === 'chart' && tab === 'chart' && mkt === 'us', go: () => { setMkt('us'); setView('chart'); setTab('chart') } },
     { id: 'options', icon: 'options', label: 'OI Analysis', on: view === 'chart' && tab === 'chart' && showOi, go: () => { const on = view === 'chart' && tab === 'chart' && showOi; setView('chart'); setTab('chart'); setShowOi(!on) } },
@@ -308,7 +309,7 @@ export default function App() {
     if (!access.edu) return setCheckFor({ symbol, price })
     setBuyFor({ symbol, price, at: Date.now() }); setView('portfolio')
   }
-  const usHidden = ['options', 'portfolio', 'newopp', 'ideas', 'opps', 'sectors', 'backtest'] // Indian-market pages
+  const usHidden = ['spikes', 'options', 'portfolio', 'newopp', 'ideas', 'opps', 'sectors', 'backtest'] // Indian-market pages
   const rail = allRail.filter((r) => !(access.edu && ['newopp', 'ideas', 'opps', 'backtest'].includes(r.id)) && !(mkt === 'us' && usHidden.includes(r.id)))
 
   return (
@@ -433,7 +434,7 @@ export default function App() {
         {(showWatch || view === 'newopp') && <WatchResizer folded={(view === 'ideas' || view === 'sectors') && ideasFilters} />}
 
         <main className="center">
-          {view === 'home' ? <div className="scrollarea"><HomePage onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
+          {view === 'home' || view === 'spikes' ? <div className="scrollarea"><HomePage key={view} mode={view} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor ? `${buyFor.symbol}:${buyFor.at ?? ''}` : ''} prefill={buyFor} onOpen={open} onCheck={buy} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'ideas' ? <div className="scrollarea"><IdeasPage onFilters={setIdeasFilters} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'opps' ? <div className="scrollarea"><Opportunities onOpen={open} /></div>
@@ -451,27 +452,31 @@ export default function App() {
                   {([['chart', 'Chart'], ['overview', 'Overview']] as const).map(([id, label]) => (
                     <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
                   ))}
-                  {!offNse(selected) && <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Option Chain</button>}
+                  {!offNse(selected) && <button className={tab === 'chart' && chainPop ? 'on' : ''} onClick={() => { setTab('chart'); setChainPop(!(tab === 'chart' && chainPop)) }} title="Floating option chain shown over the chart">Options<span className="mhide"> Chain</span></button>}
                   <div className="grow" />
-                  {tab === 'chart' && (
-                    <button className={`splitbtn mhide ${focus ? 'on' : ''}`} onClick={() => setFocus(!focus)} title={focus ? 'Show the watchlist, side menu and tools again (Esc)' : 'Quick view: hide the watchlist, side menu and drawing tools and keep only the chart with RSI and MACD'}>
-                      {focus ? 'Exit quick view' : 'Quick view'}
-                    </button>
-                  )}
-                  {!focus && !selected.startsWith('^') && !offNse(selected) && (
-                    <button className="splitbtn buybtn" title="Add shares you hold of this stock to your portfolio" onClick={() => buy(selected, q?.price)}>+ Add</button>
-                  )}
                   {(!headOpen || focus) && <Price q={q} />}
-                  <button className="arrowbtn" title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'} onClick={toggleHead}>{headOpen ? '▴' : '▾'}</button>
-                  {tab === 'chart' && !focus && !offNse(selected) && (
-                    <button className={`splitbtn mhide ${chainPop ? 'on' : ''}`} onClick={() => setChainPop(!chainPop)} title="Show or hide the floating option chain over the chart">
-                      Option chain: {chainPop ? 'On' : 'Off'}
+                  <div className="tbtools">
+                    {tab === 'chart' && (
+                      <button className={`tbtn mhide ${focus ? 'on' : ''}`} aria-pressed={focus} onClick={() => setFocus(!focus)} title={focus ? 'Show the watchlist, side menu and tools again (Esc)' : 'Quick view: hide the watchlist, side menu and drawing tools and keep only the chart with RSI and MACD'}>
+                        <Icon name={focus ? 'shrink' : 'expand'} size={15} /><span className="tbl">{focus ? 'Exit quick view' : 'Quick view'}</span>
+                      </button>
+                    )}
+                    {tab === 'chart' && !focus && !offNse(selected) && (
+                      <button className={`tbtn mhide ${chainPop ? 'on' : ''}`} aria-pressed={chainPop} onClick={() => setChainPop(!chainPop)} title={chainPop ? 'Hide the floating option chain' : 'Show the floating option chain over the chart'}>
+                        <Icon name="options" size={15} /><span className="tbl">Option chain</span>
+                      </button>
+                    )}
+                    {tab === 'chart' && !focus && (
+                      <button className={`tbtn mhide ${split ? 'on' : ''}`} aria-pressed={split} onClick={toggleSplit} title={split ? 'Back to a single chart' : 'Two charts side by side, each with its own timeframe'}>
+                        <Icon name="split" size={15} /><span className="tbl">{split ? 'Single chart' : 'Split chart'}</span>
+                      </button>
+                    )}
+                    <button className="tbtn" onClick={toggleHead} aria-pressed={headOpen} title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'}>
+                      <Icon name={headOpen ? 'chevup' : 'chevdown'} size={15} />
                     </button>
-                  )}
-                  {tab === 'chart' && !focus && (
-                    <button className={`splitbtn mhide ${split ? 'on' : ''}`} onClick={toggleSplit} title="Two charts side by side, each with its own timeframe">
-                      {split ? 'Single chart' : 'Split chart'}
-                    </button>
+                  </div>
+                  {!focus && !selected.startsWith('^') && !offNse(selected) && (
+                    <button className="tbtn addbtn" title="Add shares you hold of this stock to your portfolio" onClick={() => buy(selected, q?.price)}><Icon name="plus" size={15} /><span className="tbl show">Add</span></button>
                   )}
                   <div className="sym"><StockLogo symbol={selected} /><h1>{short(selected)}</h1><span className="exch">{exchangeOf(selected)}</span><span className="muted nmx mhide">{name}</span></div>
                 </div>
@@ -541,7 +546,7 @@ export default function App() {
                 <span className="ico"><Icon name={r.icon} size={24} /></span><span>{r.id === 'ideas' ? 'Ideas' : r.label}</span>
               </button>
             ))}
-            <button className={moreOpen || ['home', 'us', 'newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
+            <button className={moreOpen || ['home', 'spikes', 'us', 'newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
               <span className="ico"><Icon name="more" size={24} />{rail.some((r) => r.badge) && <span className="redot" />}</span><span>More</span>
             </button>
           </nav>

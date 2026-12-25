@@ -100,6 +100,7 @@ export const api = {
   news: (s: string) => req<NewsResp>(`/api/stocks/${encodeURIComponent(s)}/news`),
   ideas: () => req<Idea[]>('/api/ideas'),
   newOpportunities: () => req<NewOpp[]>('/api/new-opportunities'),
+  fiiDeals: (who: 'fii' | 'dii' = 'fii') => req<FiiDeals>(`/api/fii-deals?who=${who}`),
   newOppNews: (symbols: string[]) => req<Record<string, NewsInfo>>(`/api/new-opportunities/news?symbols=${encodeURIComponent(symbols.join(','))}`),
   newOppResults: (symbols: string[]) => req<Record<string, ResultsDate | null>>(`/api/new-opportunities/results?symbols=${encodeURIComponent(symbols.join(','))}`),
   stockCheck: (symbols: string[]) => req<Record<string, Partial<StockCheck>>>(`/api/analysis?symbols=${encodeURIComponent(symbols.join(','))}`),
@@ -305,3 +306,6 @@ export interface OptionSummary {
 }
 
 export interface StockHit { symbol: string; name: string; display?: string; kind?: 'stock' | 'index'; exch?: 'NSE' | 'BSE' }
+
+export interface FiiDeal { symbol: string; name: string; side: 'buy' | 'sell'; qty: number; value_cr: number; price: number; clients: string[]; n_clients: number }
+export interface FiiDeals { days: { date: string; rows: FiiDeal[] }[] }
