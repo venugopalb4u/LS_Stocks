@@ -227,7 +227,7 @@ export default function App() {
     }, 150)
     return () => window.clearTimeout(t)
   }, [search, mkt])
-  const watched = useMemo(() => new Set(listItems.flatMap((i) => [i.symbol, short(i.symbol)])), [listItems])
+  const watched = useMemo(() => new Set(listItems.flatMap((i) => (i.symbol.endsWith('.BO') ? [i.symbol] : [i.symbol, short(i.symbol)]))), [listItems]) // KEI.BO on the list must not hide the NSE KEI
   const suggestions = hits.filter((h) => !watched.has(h.symbol))
 
   async function addSymbol(sym?: string) {
@@ -336,8 +336,10 @@ export default function App() {
                 {suggestions.map((h, i) => (
                   <li key={h.symbol} className={i === hi ? 'on' : ''} onMouseEnter={() => setHi(i)} onClick={() => addSymbol(h.symbol)}>
                     <Icon name="plus" size={14} />
-                    <b>{h.display ?? h.symbol}</b>
-                    <span className="muted sname">{h.kind === 'index' ? 'Index' : h.name}</span>
+                    <span className="sugtext">
+                      <span className="sugsym"><b>{h.display ?? short(h.symbol)}</b>{h.exch && <span className="exch">{h.exch}</span>}</span>
+                      <span className="muted sname">{h.kind === 'index' ? 'Index' : h.name}</span>
+                    </span>
                   </li>
                 ))}
               </ul>

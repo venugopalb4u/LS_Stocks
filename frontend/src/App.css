@@ -1426,3 +1426,17 @@ button.tile:hover { filter: brightness(1.12); }
 .hcinr { margin-top: 3px; padding-top: 3px; font-size: 12.5px; } .hcinr small { font-size: 10.5px; }
 .homepage .hcnew { font-size: 10.5px; }
 .homepage .curswitch button, .homepage .clearrec { font-size: 11px; }
+
+/* search suggestions: + , then the short code (with a small NSE / BSE tag) over the full company name */
+.suggest li { align-items: center; }
+.suggest .sugtext { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.suggest .sugsym { display: flex; align-items: baseline; gap: 6px; } .suggest .sugsym b { font-size: 13px; }
+.suggest .sugsym .exch { margin-left: 0; font-size: 9.5px; letter-spacing: .3px; padding: 0 4px; border-radius: 4px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); }
+.suggest .sugtext .sname { flex: none; font-size: 11.5px; }
+.suggest li > svg { flex: none; }
+
+/* watchlist search box: smaller text so the whole placeholder fits */
+.watchpanel .searchbox { min-height: 32px; padding: 0 10px; gap: 6px; }
+.watchpanel .searchbox input { font-size: 12px; padding: 6px 0; font-weight: 500; }
+.watchpanel .searchbox svg { width: 14px; height: 14px; }
+@media (max-width: 760px) { .watchpanel .searchbox { min-height: 40px; } .watchpanel .searchbox input { font-size: 16px !important; } }

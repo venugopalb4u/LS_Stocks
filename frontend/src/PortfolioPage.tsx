@@ -136,7 +136,7 @@ export default function PortfolioPage({ prefill, onOpen, onCheck, theme, marketO
           {typing && hits.length > 0 && (
             <ul className="suggest pfsuggest">
               {hits.filter((h) => h.kind !== 'index').slice(0, 6).map((h) => (
-                <li key={h.symbol} onMouseDown={() => { set('symbol', h.symbol); setTyping(false) }}><b>{h.symbol}</b><span className="muted sname">{h.name}</span></li>
+                <li key={h.symbol} onMouseDown={() => { set('symbol', h.symbol); setTyping(false) }}><span className="sugtext"><span className="sugsym"><b>{short(h.symbol)}</b>{h.exch && <span className="exch">{h.exch}</span>}</span><span className="muted sname">{h.name}</span></span></li>
               ))}
             </ul>
           )}

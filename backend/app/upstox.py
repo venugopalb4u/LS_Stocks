@@ -21,6 +21,10 @@ API = "https://api.upstox.com"
 INSTRUMENTS_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
 TOKEN_FILE = DATA_DIR / "upstox_token.json"
 INSTR_FILE = DATA_DIR / "upstox_nse.json.gz"
+BSE_URL = "https://assets.upstox.com/market-quote/instruments/exchange/BSE.json.gz"
+BSE_FILE = DATA_DIR / "upstox_bse.json.gz"
+# BSE share groups that are ordinary equity (the file also lists bonds and government securities: F, G, IF)
+BSE_EQ_TYPES = {"A", "B", "T", "X", "XT", "M", "MT", "MS", "Z", "ZP", "P", "R", "TS", "E"}
 
 from .market import IST  # noqa: E402  (after constants; market imports this module lazily)
 
@@ -152,12 +156,24 @@ def _load_instruments() -> dict:
                 eq[x["trading_symbol"].upper()] = x["instrument_key"]
             elif x.get("segment") == "NSE_INDEX":
                 idx[x.get("name") or x.get("trading_symbol")] = x["instrument_key"]
-        _instr = {"eq": eq, "idx": idx}
+        _instr = {"eq": eq, "idx": idx, "bse": {}, "bse_rows": []}
+        try:  # BSE shares (symbol.BO); if that file cannot be had, NSE and the indices still work
+            if not BSE_FILE.exists() or time.time() - BSE_FILE.stat().st_mtime > 20 * 3600:
+                r = httpx.get(BSE_URL, timeout=60, follow_redirects=True)
+                r.raise_for_status()
+                BSE_FILE.write_bytes(r.content)
+            for x in json.loads(gzip.decompress(BSE_FILE.read_bytes())):
+                if x.get("segment") == "BSE_EQ" and x.get("instrument_type") in BSE_EQ_TYPES:
+                    sym = x["trading_symbol"].upper()
+                    _instr["bse"][sym] = x["instrument_key"]
+                    _instr["bse_rows"].append({"symbol": sym, "name": x.get("name") or sym, "isin": x.get("isin") or ""})
+        except Exception:  # noqa: BLE001
+            pass
         return _instr
 
 
 def instrument_key(symbol: str) -> str | None:
-    """RELIANCE.NS -> NSE_EQ|INE002A01018 ; ^NSEI -> NSE_INDEX|Nifty 50 ; BSE symbols are unsupported here."""
+    """RELIANCE.NS -> NSE_EQ|INE002A01018 ; KEI.BO -> BSE_EQ|INE... ; ^NSEI -> NSE_INDEX|Nifty 50."""
     try:
         ins = _load_instruments()
     except Exception as e:  # noqa: BLE001 - instrument download problems just disable the feed
@@ -167,6 +183,8 @@ def instrument_key(symbol: str) -> str | None:
         return ins["idx"].get(INDEX_NAMES[symbol])
     if symbol.endswith(".NS"):
         return ins["eq"].get(symbol[:-3])
+    if symbol.endswith(".BO"):
+        return ins["bse"].get(symbol[:-3])
     if symbol.startswith("MCX:"):
         from . import mcx
         return mcx.instrument_key(symbol)

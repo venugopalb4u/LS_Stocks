@@ -180,3 +180,13 @@ def test_search_ranking():
     assert {s["symbol"] for s in search.rank(stocks, "tata")} == {"TATAMOTORS", "TATASTEEL", "TCS"}
     assert search.rank(stocks, "ramkrishna")[0]["symbol"] == "RKFORGE"
     assert search.rank(stocks, "zzz") == []
+
+
+def test_search_lists_nse_before_bse_with_the_exchange():
+    from app import search
+    stocks = [{"symbol": "KEI.BO", "code": "KEI", "name": "Kei Industries Ltd.", "exch": "BSE"},
+              {"symbol": "KEI", "code": "KEI", "name": "KEI Industries Limited", "exch": "NSE"},
+              {"symbol": "KEIL.BO", "code": "KEIL", "name": "Kanoria Energy", "exch": "BSE"}]
+    got = search.rank(stocks, "kei")
+    assert [(s["symbol"], s["exch"]) for s in got] == [("KEI", "NSE"), ("KEI.BO", "BSE"), ("KEIL.BO", "BSE")]
+    assert search.rank(stocks, "kanoria")[0]["symbol"] == "KEIL.BO"

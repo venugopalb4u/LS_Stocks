@@ -304,4 +304,4 @@ export interface OptionSummary {
   support: number; resistance: number; max_pain: number; buildup: string | null
 }
 
-export interface StockHit { symbol: string; name: string; display?: string; kind?: 'stock' | 'index' }
+export interface StockHit { symbol: string; name: string; display?: string; kind?: 'stock' | 'index'; exch?: 'NSE' | 'BSE' }

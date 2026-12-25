@@ -1,4 +1,4 @@
-"""Stock name/symbol autocomplete over the NSE equity list (Upstox's public instrument file, no login needed)."""
+"""Stock name/symbol autocomplete over every NSE equity (Nifty 500 and the rest) and BSE share (Upstox's public instrument files, no login needed)."""
 import gzip
 import json
 import threading
@@ -6,7 +6,11 @@ import time
 
 import httpx
 
+from .config import DATA_DIR
 from .upstox import INSTR_FILE, INSTRUMENTS_URL
+
+NSE_NAMES_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"  # full company names (the instrument file cuts them at 24 letters)
+NSE_NAMES_FILE = DATA_DIR / "nse_names.csv"
 
 # Yahoo symbol -> (display name, extra search words). Indices cannot be found in the stock list.
 INDEXES = {
@@ -29,6 +33,21 @@ _lock = threading.Lock()
 _stocks: list[dict] | None = None
 
 
+def _nse_full_names() -> dict[str, str]:
+    """SYMBOL -> full company name from NSE's own list; empty if it cannot be downloaded (the shorter names are used then)."""
+    import csv
+    import io
+    try:
+        if not NSE_NAMES_FILE.exists() or time.time() - NSE_NAMES_FILE.stat().st_mtime > 20 * 3600:
+            r = httpx.get(NSE_NAMES_URL, timeout=30, headers={"User-Agent": "Mozilla/5.0"}, follow_redirects=True)
+            r.raise_for_status()
+            NSE_NAMES_FILE.write_bytes(r.content)
+        rd = csv.DictReader(io.StringIO(NSE_NAMES_FILE.read_text(encoding="utf-8", errors="replace")))
+        return {(x.get("SYMBOL") or "").strip().upper(): (x.get(" NAME OF COMPANY") or x.get("NAME OF COMPANY") or "").strip() for x in rd}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _load() -> list[dict]:
     global _stocks
     with _lock:
@@ -39,19 +58,31 @@ def _load() -> list[dict]:
             r.raise_for_status()
             INSTR_FILE.write_bytes(r.content)
         rows = json.loads(gzip.decompress(INSTR_FILE.read_bytes()))
-        _stocks = [{"symbol": x["trading_symbol"].upper(), "name": x.get("name") or x["trading_symbol"]}
-                   for x in rows if x.get("segment") == "NSE_EQ" and x.get("instrument_type") == "EQ"]
+        full = _nse_full_names()
+        out = []
+        for x in rows:
+            if x.get("segment") == "NSE_EQ" and x.get("instrument_type") == "EQ":
+                sym = x["trading_symbol"].upper()
+                out.append({"symbol": sym, "code": sym, "name": full.get(sym) or x.get("name") or sym, "exch": "NSE"})
+        try:  # BSE shares: the symbol carries .BO, which is what the rest of the app uses for BSE
+            from . import upstox
+            upstox.instrument_key("RELIANCE.BO")  # makes sure the BSE list is loaded
+            for b in (upstox._instr or {}).get("bse_rows", []):
+                out.append({"symbol": b["symbol"] + ".BO", "code": b["symbol"], "name": b["name"].title() if b["name"].isupper() else b["name"], "exch": "BSE"})
+        except Exception:  # noqa: BLE001
+            pass
+        _stocks = out
         return _stocks
 
 
-def rank(stocks: list[dict], q: str, limit: int = 8) -> list[dict]:
+def rank(stocks: list[dict], q: str, limit: int = 10) -> list[dict]:
     """Best matches first: exact symbol, symbol prefix, name word prefix, then any substring."""
     q = q.strip().lower()
     if not q:
         return []
     scored = []
     for s in stocks:
-        sym, name = s["symbol"].lower(), s["name"].lower()
+        sym, name = (s.get("code") or s["symbol"]).lower(), s["name"].lower()
         if sym == q:
             score = 0
         elif sym.startswith(q):
@@ -62,9 +93,9 @@ def rank(stocks: list[dict], q: str, limit: int = 8) -> list[dict]:
             score = 3
         else:
             continue
-        scored.append((score, len(sym), sym, s))
-    scored.sort(key=lambda t: t[:3])
-    return [t[3] for t in scored[:limit]]
+        scored.append((score, len(sym), sym, s.get("exch") == "BSE", s))
+    scored.sort(key=lambda t: t[:4])  # NSE before BSE when the same code is on both
+    return [t[4] for t in scored[:limit]]
 
 
 def rank_indexes(q: str) -> list[dict]:
@@ -107,7 +138,7 @@ def search_us(q: str, limit: int = 8) -> list[dict]:
     return out
 
 
-def search(q: str, limit: int = 8) -> list[dict]:
+def search(q: str, limit: int = 10) -> list[dict]:
     idx = rank_indexes(q)[:5]
     try:
         stocks = [{**s, "kind": "stock"} for s in rank(_load(), q, limit)]
