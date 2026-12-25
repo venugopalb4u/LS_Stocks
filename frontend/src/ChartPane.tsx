@@ -1,6 +1,6 @@
 import { access } from './auth'
 import Icon from './Icon'
-import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { api, type Candles, type ChartEvents, type PivotType, type Quote } from './api'
 import IndicatorPicker from './IndicatorPicker'
 import { loadInd, saveInd, type IndSettings } from './indicatorCalc'
@@ -46,10 +46,11 @@ interface Props {
   warm?: boolean // pre-load the other timeframes in the background
   onClose?: () => void
   onHelp?: (topic: string) => void // open the guide at a topic
+  switcher?: ReactNode // the next-stock control, shown at the right end of the period row (phones)
 }
 
 /** One chart with its own timeframe, indicator switches and candle loading. */
-export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose, startClean, line, onHelp }: Props) {
+export default function ChartPane({ symbol, quote, levels, theme, marketOpen, cache, defaultInterval, compact, warm, onClose, startClean, line, onHelp, switcher }: Props) {
   const layoutKey = compact ? 'ls-layout-2' : 'ls-layout' // the split chart keeps its own layout
   const [L] = useState(() => (startClean ? null : loadLayout(layoutKey)))
   const [saved, setSaved] = useState(false)
@@ -313,6 +314,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         {RANGES.map((r) => (
           <button key={r.label} type="button" className={range?.label === r.label ? 'on' : ''} aria-pressed={range?.label === r.label} title={r.title} onClick={() => pickRange(r)}>{r.label}</button>
         ))}
+        {switcher}
       </div>
     </div>
   )

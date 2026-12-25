@@ -37,6 +37,9 @@ import './App.css'
 
 type View = 'home' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'users'
 type Tab = 'chart' | 'overview'
+type WfSort = 'default' | 'az' | 'za' | 'price_lo' | 'price_hi' | 'pct_hi' | 'pct_lo' | 'val_hi' | 'val_lo'
+const WF_SORTS: [WfSort, string][] = [['default', 'My order'], ['az', 'A → Z'], ['za', 'Z → A'], ['price_lo', 'Price: low to high'], ['price_hi', 'Price: high to low'], ['pct_hi', '% change: gainers first'], ['pct_lo', '% change: losers first'], ['val_hi', 'Change ₹: highest first'], ['val_lo', 'Change ₹: lowest first']]
+const WF_SIGS: [string, string][] = [['BUY', 'Buy'], ['SELL', 'Sell'], ['WATCH', 'Watch'], ['ACCUMULATE', 'Accumulate']]
 
 
 /** Price with the ▲/▼ marker used across the watchlist and top bar. */
@@ -206,11 +209,39 @@ export default function App() {
     const at = (s: string) => { const k = ord.indexOf(s); return k < 0 ? 1e9 : k }
     return [...own].sort((a, b) => at(a.symbol) - at(b.symbol)) // stocks never dragged keep their place after the dragged ones
   }, [items, activeList, order])
+  const [wfOpen, setWfOpen] = useState(false)
+  const [wfSort, setWfSort] = useState<WfSort>('default')
+  const [wfSig, setWfSig] = useState<string[]>([])
+  const wfActive = wfSort !== 'default' || wfSig.length > 0
   const matches = useMemo(() => {
     const s = search.trim().toLowerCase()
     const base = favOnly ? listItems.filter((i) => favs.includes(i.symbol)) : listItems
-    return s ? base.filter((i) => i.symbol.toLowerCase().includes(s) || i.name.toLowerCase().includes(s)) : base
-  }, [listItems, search, favOnly, favs])
+    let out = s ? base.filter((i) => i.symbol.toLowerCase().includes(s) || i.name.toLowerCase().includes(s)) : base
+    if (wfSig.length) {
+      out = out.filter((i) => {
+        const sg = sigs[i.symbol]
+        const lt = `${sg?.long_term?.label ?? ''} ${sg?.long_term?.action ?? ''}`.toUpperCase()
+        return wfSig.some((k) => (k === 'ACCUMULATE' ? lt.includes('ACCUMULATE') : sg?.swing?.action === k))
+      })
+    }
+    if (wfSort !== 'default') {
+      const num = (sym: string, k: 'price' | 'change' | 'change_pct') => quotes[sym]?.[k] ?? null
+      const by = (k: 'price' | 'change' | 'change_pct', dir: 1 | -1) => (a: { symbol: string }, b: { symbol: string }) => {
+        const x = num(a.symbol, k), y = num(b.symbol, k)
+        if (x === null && y === null) return 0
+        if (x === null) return 1
+        if (y === null) return -1
+        return (x - y) * dir
+      }
+      const cmp = wfSort === 'az' ? (a: { symbol: string }, b: { symbol: string }) => short(a.symbol).localeCompare(short(b.symbol))
+        : wfSort === 'za' ? (a: { symbol: string }, b: { symbol: string }) => short(b.symbol).localeCompare(short(a.symbol))
+        : wfSort === 'price_lo' ? by('price', 1) : wfSort === 'price_hi' ? by('price', -1)
+        : wfSort === 'pct_hi' ? by('change_pct', -1) : wfSort === 'pct_lo' ? by('change_pct', 1)
+        : wfSort === 'val_hi' ? by('change', -1) : by('change', 1)
+      out = [...out].sort(cmp)
+    }
+    return out
+  }, [listItems, search, favOnly, favs, wfSort, wfSig, sigs, quotes])
   /** Drop `from` where `to` is. The whole list's order is saved, so it also works while only favourites are shown. */
   const dropOn = (from: string, to: string) => {
     if (!from || from === to || !activeList) return
@@ -311,6 +342,24 @@ export default function App() {
               {!access.edu && <button className={`cmpbtn ${cmpMode ? 'on' : ''}`} title={cmpMode ? 'Stop comparing' : 'Tick 2 or 3 stocks below and compare which is the best to buy'} onClick={() => (cmpMode ? stopCmp() : setCmpMode(true))}>{cmpMode ? 'Cancel' : 'Compare'}</button>}
               <button className="iconbtn sm" title="Close" onClick={() => setShowWatch(false)}><Icon name="close" size={16} /></button>
             </div>
+            <div className="wfbar">
+              <button className={`wfbtn ${wfOpen || wfActive ? 'on' : ''}`} aria-expanded={wfOpen} title="Sort and filter the stocks in this list" onClick={() => setWfOpen((v) => !v)}>⏷ Filter{wfActive ? ` · ${matches.length}` : ''}</button>
+              {wfActive && <button className="wfreset" onClick={() => { setWfSort('default'); setWfSig([]) }}>Reset</button>}
+            </div>
+            {wfOpen && (
+              <div className="wfpanel">
+                <label>Sort by
+                  <select value={wfSort} onChange={(e) => setWfSort(e.target.value as WfSort)}>
+                    {WF_SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </label>
+                <div className="wfsigs"><span>Signal</span>
+                  {WF_SIGS.map(([k, l]) => (
+                    <button key={k} className={`wfchip ${k.toLowerCase()} ${wfSig.includes(k) ? 'on' : ''}`} aria-pressed={wfSig.includes(k)} onClick={() => setWfSig((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]))}>{l}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <WatchTabs market={mkt} lists={lists} active={activeList?.id ?? 0} onSelect={setListId} onChanged={reload} />
             {cmpMode && (
               <div className="cmpbar">
@@ -352,7 +401,7 @@ export default function App() {
             )}
             <ul className="watch">
               {matches.map((w) => (
-                <li key={w.symbol} draggable title="Drag to reorder"
+                <li key={w.symbol} draggable={!wfActive} title={wfActive ? undefined : 'Drag to reorder'}
                   className={`${w.symbol === selected && view === 'chart' && !cmpMode ? 'sel' : cmpSel.includes(w.symbol) ? 'sel' : ''} ${dragSym === w.symbol ? 'dragging' : ''} ${overSym === w.symbol && dragSym && dragSym !== w.symbol ? (listItems.findIndex((i) => i.symbol === dragSym) < listItems.findIndex((i) => i.symbol === w.symbol) ? 'dropafter' : 'dropbefore') : ''}`}
                   onDragStart={(e) => { setDragSym(w.symbol); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', w.symbol) }}
                   onDragOver={(e) => { if (dragSym) { e.preventDefault(); setOverSym(w.symbol) } }}
@@ -371,6 +420,7 @@ export default function App() {
               {favOnly && listItems.length > 0 && matches.length === 0 && !search.trim() && (
                 <li className="addrow" onClick={toggleFavOnly}>No favourites in this list yet. Hover a stock and click ☆, or click ★ above to show every stock.</li>
               )}
+              {wfActive && listItems.length > 0 && matches.length === 0 && !search.trim() && <li className="addrow" onClick={() => { setWfSort('default'); setWfSig([]) }}>No stock matches this filter. Click to clear it.</li>}
               {matches.length === 0 && search.trim() && suggestions.length === 0 && (
                 <li className="addrow" onClick={() => addSymbol()}>
                   <Icon name="plus" size={16} /> {adding ? 'Adding…' : <>Add <b>{search.trim().toUpperCase()}</b> to watchlist</>}
@@ -444,7 +494,8 @@ export default function App() {
                 {tab === 'chart' && (
                   <div className={`fillcol panes ${split ? 'split' : ''}`}>
                     <ChartPane symbol={selected} quote={q} levels={sw?.levels} theme={theme} marketOpen={marketOpen}
-                      cache={candleCache} defaultInterval="1d" compact={split} warm={!split} onHelp={openHelp} />
+                      cache={candleCache} defaultInterval="1d" compact={split} warm={!split} onHelp={openHelp}
+                      switcher={mobile && view === 'chart' && !showWatch && !focus && !split ? <StockWheel compact inRow symbols={listItems.map((i) => i.symbol)} value={selected} onChange={setSelected} /> : undefined} />
                     {chainPop && !focus && !offNse(selected) && <OptionChainPopup symbol={selected} price={q?.price} onClose={() => setChainPop(false)} onSettings={() => setView('settings')} />}
                     {split && <SplitDivider />}
                     {split && (
@@ -453,7 +504,6 @@ export default function App() {
                     )}
                   </div>
                 )}
-                {tab === 'chart' && view === 'chart' && mobile && !showWatch && !focus && !split && <StockWheel symbols={listItems.map((i) => i.symbol)} value={selected} onChange={setSelected} />}
                 {tab === 'chart' && showOi && !focus && !offNse(selected) && <OiAnalysis symbol={selected} onClose={() => setShowOi(false)} onSettings={() => setView('settings')} onHelp={() => openHelp('12-option-chain-and-oi-analysis')} />}
                 {tab === 'overview' && <div className="scrollarea">{access.edu ? <LessonPanel symbol={selected} /> : <SignalPanel symbol={selected} a={analysis} err={anErr} />}</div>}
               </>

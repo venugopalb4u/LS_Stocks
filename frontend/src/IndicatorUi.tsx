@@ -15,7 +15,8 @@ const Eye = ({ off }: { off?: boolean }) => (
 )
 
 /** TradingView-style legend at the top-left of the chart: one row per indicator with 👁 show/hide, ⋯ settings, ⓘ how to read. */
-export function IndLegend({ ind, rsiNow, macdNow, onToggle, onOpen, extras, onToggleExtra, onRemoveExtra, slot, top }: {
+export function IndLegend({ ind, rsiNow, macdNow, onToggle, onOpen, extras, onToggleExtra, onRemoveExtra, slot, top, mode, onMode }: {
+  mode?: 'min' | 'max'; onMode?: (m: 'min' | 'max' | undefined) => void // a panel row can minimise or maximise its own panel
   slot?: 'rsi' | 'macd'; top?: number // slot: the row sits inside that indicator's own pane (at `top` px); without it this is the top-left legend
   ind: IndSettings; rsiNow: number | null; macdNow: { m?: number; s?: number }
   onToggle: (w: Which) => void; onOpen: (p: OpenPop) => void
@@ -32,6 +33,10 @@ export function IndLegend({ ind, rsiNow, macdNow, onToggle, onOpen, extras, onTo
         <button title={shown ? `Hide ${tag}` : `Show ${tag}`} onClick={toggle}><Eye off={!shown} /></button>
         <button title={`${tag} settings`} onClick={() => onOpen({ which, kind: 'menu' })}>⋯</button>
         <button title={`How to read ${tag} to decide buy or sell`} onClick={() => onOpen({ which, kind: 'info' })}>ⓘ</button>
+        {closeLeft && onMode && <>
+          <button className="indwin" title={mode === 'min' ? 'Restore the panel' : 'Minimise the panel'} onClick={() => onMode(mode === 'min' ? undefined : 'min')}>{mode === 'min' ? '▢' : '–'}</button>
+          <button className="indwin" title={mode === 'max' ? 'Restore the panel' : 'Maximise the panel'} onClick={() => onMode(mode === 'max' ? undefined : 'max')}>{mode === 'max' ? '❐' : '☐'}</button>
+        </>}
         {remove && <button title={`Remove ${tag}`} onClick={remove}>×</button>}
       </div>
     )

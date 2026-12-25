@@ -89,9 +89,6 @@ function buyTitle(qty: number, avg: number, price: number) {
   return `Bought ${qty} · ${sign}₹${Math.abs(pl).toLocaleString('en-IN', { maximumFractionDigits: 0 })} (${sign}${Math.abs(pct).toFixed(1)}%)`
 }
 
-/** An indicator panel opens at least this tall (px), so it can be read without dragging it bigger. */
-const MIN_PANE = 150
-
 /** How many candles ahead the trend channel is projected. */
 const TREND_AHEAD = 100
 
@@ -99,6 +96,10 @@ const LIVE_STEP: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '1h
 
 export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, events, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme, range, oi }: Props) {
   const [pop, setPop] = useState<OpenPop | null>(null)
+  const [paneMode, setPaneMode] = useState<{ rsi?: 'min' | 'max'; macd?: 'min' | 'max' }>({}) // a panel minimised to its title row or maximised
+  const paneModeRef = useRef(paneMode); paneModeRef.current = paneMode
+  const fitPanesRef = useRef<() => void>(() => {})
+  useEffect(() => { fitPanesRef.current() }, [paneMode])
   const [paneTop, setPaneTop] = useState<{ rsi?: number; macd?: number }>({}) // y of each indicator pane, for its legend row
   const rsiIdx = showPanes && indSet.showRsi ? 1 : -1
   const macdIdx = showPanes && indSet.showMacd ? (rsiIdx > 0 ? 2 : 1) : -1
@@ -515,7 +516,6 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     }
 
     // ---- indicator panes below the price: RSI, then MACD (each can be hidden) ----
-    const savedH = loadPaneH()
     let nextPane = 1
     const rsiPane = showPanes && indSet.showRsi ? nextPane++ : -1
     const macdPane = showPanes && indSet.showMacd ? nextPane++ : -1
@@ -565,26 +565,30 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       }
     }
     if (paneNo > 1) chart.panes()[0].setStretchFactor(5)
-    // every indicator panel opens readable: about a fifth of the chart (at least MIN_PANE px), without squeezing the price below ~40%.
-    // Done once the chart has its real size, and again when the window changes size; a height the user dragged to is kept if it is taller.
+    // indicator panels take about a fifth of the chart each (at most 35% together), so the price chart always stays the larger part.
+    // A panel can be minimised to its title row or maximised (to half the chart) from its own buttons. Runs once the chart has its real
+    // size, again when the window changes size, and when a panel's mode changes.
     const fitPanes = () => {
       const total = box.current?.clientHeight ?? 0
       const count = paneNo - 1
-      if (count < 1 || total < 240) return
-      const per = Math.min(Math.max(MIN_PANE, Math.round(total * 0.22)), Math.round((total * 0.6) / count))
+      if (count < 1 || total < 200) return
+      const avail = total - 30 // minus the time axis
+      const per = Math.round(Math.max(56, Math.min(avail * 0.2, (avail * 0.35) / count)))
       const ps = chart.panes()
-      // stretch factors in pixels: every panel gets its height, the price pane takes what is left (setHeight on one pane resizes the others)
+      const pick = (m: 'min' | 'max' | undefined) => (m === 'min' ? 30 : m === 'max' ? Math.round(avail * 0.5) : per)
       const h: number[] = []
-      if (rsiPane > 0) h[rsiPane] = Math.max(savedH.rsi ?? 0, per)
-      if (macdPane > 0) h[macdPane] = Math.max(savedH.macd ?? 0, per)
+      if (rsiPane > 0) h[rsiPane] = pick(paneModeRef.current.rsi)
+      if (macdPane > 0) h[macdPane] = pick(paneModeRef.current.macd)
       for (let i = nextPane; i < paneNo; i++) h[i] = per
       const used = h.reduce((a, v) => a + (v ?? 0), 0)
-      ps[0].setStretchFactor(Math.max(total - 30 - used, total * 0.4))
+      // stretch factors in pixels: each panel gets its height, the price pane takes the rest
+      ps[0].setStretchFactor(Math.max(avail - used, avail * 0.3))
       h.forEach((v, i) => { if (v && ps[i]) ps[i].setStretchFactor(v) })
     }
+    fitPanesRef.current = () => { try { fitPanes() } catch { /* the chart was just replaced */ } }
     fitPanes()
-    window.setTimeout(fitPanes, 120)
-    chart.timeScale().subscribeSizeChange(fitPanes)
+    window.setTimeout(() => fitPanesRef.current(), 120)
+    chart.timeScale().subscribeSizeChange(() => fitPanesRef.current())
 
     const viewKey = `${data.symbol}|${data.interval}`
     const picked = range && range.interval === data.interval ? range : null // wait for that candle size to load
@@ -1010,15 +1014,8 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       </div>
       <div ref={labelBox} className="pivlabels" />
       <div ref={tipRef} className="leveltip" />
-      {showPanes && (
-        <IndLegend ind={indSet} rsiNow={calc.rsi[calc.rsi.length - 1]}
-          macdNow={{ m: calc.macd.line[calc.macd.line.length - 1], s: calc.macd.signal[calc.macd.signal.length - 1] }}
-          onToggle={(w) => onInd(w === 'rsi' ? { showRsi: !indSet.showRsi } : { showMacd: !indSet.showMacd })} onOpen={setPop}
-          extras={extraOuts.map(({ ex, def, out }) => ({ id: ex.id, name: def.label(ex.params), shown: ex.shown, latest: out.latest }))}
-          onToggleExtra={onExtras.toggle} onRemoveExtra={onExtras.remove} />
-      )}
       {showPanes && (['rsi', 'macd'] as const).map((w) => (w === 'rsi' ? indSet.showRsi : indSet.showMacd) && paneTop[w] !== undefined && (
-        <IndLegend key={w} slot={w} top={paneTop[w]} ind={indSet} rsiNow={calc.rsi[calc.rsi.length - 1]}
+        <IndLegend key={w} slot={w} top={paneTop[w]} mode={paneMode[w]} onMode={(m) => setPaneMode((o) => ({ ...o, [w]: m }))} ind={indSet} rsiNow={calc.rsi[calc.rsi.length - 1]}
           macdNow={{ m: calc.macd.line[calc.macd.line.length - 1], s: calc.macd.signal[calc.macd.signal.length - 1] }}
           onToggle={(x) => onInd(x === 'rsi' ? { showRsi: !indSet.showRsi } : { showMacd: !indSet.showMacd })} onOpen={setPop} extras={[]} onToggleExtra={() => {}} onRemoveExtra={() => {}} />
       ))}

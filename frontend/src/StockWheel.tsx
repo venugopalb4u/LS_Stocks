@@ -7,7 +7,7 @@ const ROW = 34 // px per stock
  * A thumb-friendly stock picker, like a number spinner: swipe or scroll it up and the next stock slides to the middle and its
  * chart opens; down goes to the previous one. The rows above and below (and the small arrows) can be tapped too.
  */
-export default function StockWheel({ symbols, value, onChange, compact = false }: { symbols: string[]; value: string; onChange: (s: string) => void; compact?: boolean }) {
+export default function StockWheel({ symbols, value, onChange, compact = false, inRow = false }: { symbols: string[]; value: string; onChange: (s: string) => void; compact?: boolean; inRow?: boolean }) {
   const at = Math.max(0, symbols.indexOf(value))
   const [drag, setDrag] = useState(0)          // live finger offset while dragging (px)
   const start = useRef<{ y: number; moved: boolean } | null>(null)
@@ -23,7 +23,14 @@ export default function StockWheel({ symbols, value, onChange, compact = false }
   if (compact) { // a slim bar for the bottom edge of a window: ‹ previous  CURRENT  next ›  (click, or scroll the mouse wheel)
     const prev = symbols[at - 1], next = symbols[at + 1]
     return (
-      <div className="swbar" role="spinbutton" aria-label="Switch stock" aria-valuetext={short(value)}
+      <div className={`swbar${inRow ? ' inrow' : ''}`} role="spinbutton" aria-label="Switch stock" aria-valuetext={short(value)}
+        onPointerDown={(e) => { start.current = { y: e.clientX, moved: false }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) }}
+        onPointerMove={(e) => { // slide a finger left or right: one stock for each 34 px
+          const s = start.current; if (!s) return
+          const dx = e.clientX - s.y
+          if (Math.abs(dx) >= 34) { s.moved = true; s.y = e.clientX; go(at + (dx < 0 ? 1 : -1)) }
+        }}
+        onPointerUp={() => { start.current = null }} onPointerCancel={() => { start.current = null }}
         onWheel={(e) => { wheelAcc.current += e.deltaY; window.clearTimeout(wheelTimer.current)
           if (Math.abs(wheelAcc.current) >= 40) { go(at + (wheelAcc.current > 0 ? 1 : -1)); wheelAcc.current = 0 }
           else wheelTimer.current = window.setTimeout(() => { wheelAcc.current = 0 }, 200) }}>

@@ -92,11 +92,10 @@ export default function ChartPopup({ symbol: first, header, actions, levels, sta
           <button className="iconbtn sm winbtn" title={mode === 'max' ? 'Restore the size' : 'Maximise to the full screen'} onClick={() => setMode(mode === 'max' ? 'normal' : 'max')}>{mode === 'max' ? '❐' : '☐'}</button>
           <button className="iconbtn sm" title="Close (Esc)" onClick={onClose}>×</button>
         </div>
-        <StockWheel symbols={[...fav, ...rest].map((x) => x.symbol)} value={symbol} onChange={setSymbol} />
-        <StockWheel compact symbols={[...fav, ...rest].map((x) => x.symbol)} value={symbol} onChange={setSymbol} />
         <div className="modalchart">
           <ChartPane key={symbol} symbol={symbol} levels={same ? levels : null} startClean={startClean}
-            theme={theme} marketOpen={marketOpen} cache={cache} defaultInterval="1d" compact />
+            theme={theme} marketOpen={marketOpen} cache={cache} defaultInterval="1d" compact
+            switcher={<StockWheel compact inRow symbols={[...fav, ...rest].map((x) => x.symbol)} value={symbol} onChange={setSymbol} />} />
         </div>
       </div>
     </div>

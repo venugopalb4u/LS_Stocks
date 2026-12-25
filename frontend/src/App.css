@@ -933,7 +933,7 @@ button.tile:hover { filter: brightness(1.12); }
   .moresheet button.on { color: var(--blue); border-color: var(--blue); }
 
   /* watchlist fills the screen above the bottom bar */
-  .watchpanel { position: fixed !important; z-index: 30; left: 0 !important; right: 0; top: calc(44px + env(safe-area-inset-top)) !important; bottom: calc(66px + env(safe-area-inset-bottom)) !important; width: auto !important; border-radius: 0; font-size: 15px !important; }
+  .watchpanel { position: fixed !important; z-index: 30; left: 0 !important; right: 0; top: calc(34px + env(safe-area-inset-top)) !important; bottom: calc(66px + env(safe-area-inset-bottom)) !important; width: auto !important; border-radius: 0; font-size: 15px !important; }
   .watchpanel .panelhead { font-size: 16px !important; }
   .watchpanel .watch li { padding: 10px 14px !important; min-height: 54px; gap: 8px; }
   .watchpanel .watch li b { font-size: 16px !important; }
@@ -1446,8 +1446,8 @@ button.tile:hover { filter: brightness(1.12); }
 @media (min-width: 761px) {
   .modalbox.chartpop { padding-bottom: 34px; }
   .modalbox.chartpop .swheel { display: none; }
-  .modalbox.chartpop .swbar { display: flex; position: absolute; right: 16px; bottom: 5px; align-items: center; gap: 4px; height: 26px; padding: 0 6px; border-radius: 13px; background: color-mix(in srgb, var(--blue) 10%, var(--panel)); border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line)); }
-  .modalbox.chartpop.min .swbar { display: none; }
+  .modalbox.chartpop .swbar:not(.inrow) { display: flex; position: absolute; right: 16px; bottom: 5px; align-items: center; gap: 4px; height: 26px; padding: 0 6px; border-radius: 13px; background: color-mix(in srgb, var(--blue) 10%, var(--panel)); border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line)); }
+  .modalbox.chartpop.min .swbar:not(.inrow) { display: none; }
   .swbar .swcur { min-width: 74px; text-align: center; font-size: 12.5px; color: var(--text); animation: swpop .25s ease; }
   .swbar .swb { border: 0; background: none; color: var(--muted); font-size: 11.5px; padding: 2px 6px; min-height: 0; border-radius: 10px; cursor: pointer; display: inline-flex; gap: 3px; align-items: center; } .swbar .swb span { max-width: 80px; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
   .swbar .swb:hover:not(:disabled) { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--text); } .swbar .swb:disabled { opacity: .3; cursor: default; }
@@ -1487,3 +1487,210 @@ button.tile:hover { filter: brightness(1.12); }
 }
 @media (min-width: 761px) and (max-width: 1000px) { .topbar { height: 36px; } .topbar .logo { font-size: 13.5px; } .topbar .ticker { font-size: 11.5px; } }
 @media (min-width: 1001px) and (max-width: 1799px) { .topbar { height: 38px; padding: 0 12px; } .topbar .logo { font-size: 14.5px; } .topbar .logo img, .topbar .logo svg { height: 22px; } .topbar .ticker { font-size: 12.5px; } .topbar .iconbtn svg { width: 17px; height: 17px; } .topbar .avatar { width: 24px; height: 24px; } }
+
+/* phone: the signal chips are one slim line (no tall box, no scroll bar), and the price row is tight */
+@media (max-width: 760px) {
+  .stockhead { padding: 2px 0 2px; gap: 4px; }
+  .stockhead .chips { flex-wrap: nowrap; overflow-x: auto; width: 100%; gap: 5px; scrollbar-width: none; }
+  .stockhead .chips::-webkit-scrollbar { display: none; height: 0; }
+  .stockhead .chip { padding: 2px 8px; font-size: 12px; gap: 5px; flex: none; align-items: center; height: auto; line-height: 18px; overflow: visible; }
+  .stockhead .chip::-webkit-scrollbar { display: none; height: 0; }
+  .stockhead .chip span { font-size: 9.5px; } .stockhead .chip b { font-size: 12px; } .stockhead .chip small { font-size: 10.5px; }
+}
+
+/* phone: the stock switcher lives at the right end of the period row (1D 5D ... 5Y), small; swipe it sideways or tap the arrows */
+.swbar.inrow { display: none; }
+@media (max-width: 760px) {
+  .rangebar { align-items: center; flex-wrap: nowrap; }
+  .rangebar .swbar.inrow { display: flex; margin-left: auto; margin-right: 6px; align-items: center; gap: 2px; height: 26px; padding: 0 4px; border-radius: 13px; touch-action: none; user-select: none; flex: none;
+    background: color-mix(in srgb, var(--blue) 10%, var(--panel)); border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line)); }
+  .swbar.inrow .swcur { min-width: 56px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 12px; animation: swpop .25s ease; }
+  .swbar.inrow .swb { border: 0; background: none; color: var(--muted); font-size: 15px; line-height: 1; padding: 2px 6px; min-height: 0; min-width: 0; cursor: pointer; display: inline-flex; }
+  .swbar.inrow .swb span { display: none; } .swbar.inrow .swb:disabled { opacity: .3; }
+  .rangebar button { padding: 2px 7px; }
+}
+
+/* chart window on a computer too: the stock switcher shares the period row (1D 5D ... 5Y) at its right end - no extra strip */
+@media (min-width: 761px) {
+  .modalbox.chartpop { padding-bottom: 8px; }
+  .rangebar { align-items: center; }
+  .rangebar .swbar.inrow { display: flex; margin-left: auto; margin-right: 8px; align-items: center; gap: 4px; height: 26px; padding: 0 6px; border-radius: 13px; flex: none; user-select: none;
+    background: color-mix(in srgb, var(--blue) 10%, var(--panel)); border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line)); }
+  .swbar.inrow .swcur { min-width: 70px; text-align: center; font-size: 12.5px; color: var(--text); animation: swpop .25s ease; }
+  .swbar.inrow .swb { border: 0; background: none; color: var(--muted); font-size: 11.5px; padding: 2px 6px; min-height: 0; border-radius: 10px; cursor: pointer; display: inline-flex; gap: 3px; align-items: center; } .swbar.inrow .swb span { max-width: 80px; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
+  .swbar.inrow .swb:hover:not(:disabled) { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--text); } .swbar.inrow .swb:disabled { opacity: .3; cursor: default; }
+}
+
+/* phone: the watchlist panel covers the page, so it must be solid (not see-through like the desktop panels) */
+@media (max-width: 760px) {
+  :root:not([data-theme='dark']) .watchpanel, :root:not([data-theme='dark']) .center { background: var(--panel); box-shadow: none; }
+  .watchpanel { background: var(--panel); }
+}
+
+@media (max-width: 1000px) { :root:not([data-theme='dark']) .watchpanel { background: var(--panel); } }
+
+/* RSI / MACD rows: a small plain x (no box), plus minimise / maximise for the panel */
+.indrow .indclose { min-width: 20px; min-height: 20px; width: 20px; height: 20px; font-size: 15px; background: none !important; border: 0 !important; border-radius: 5px; margin-right: 2px; }
+.indrow .indclose:hover { background: none !important; color: #e5484d; }
+.indrow .indwin { font-size: 12px; padding: 0 4px; }
+@media (max-width: 760px) { .indrow .indclose { min-width: 28px; min-height: 28px; width: 28px; height: 28px; font-size: 18px; } .indrow .indwin { font-size: 14px; padding: 0 6px; min-width: 28px; } }
+
+/* watchlist sort + signal filter */
+.wfbar { display: flex; align-items: center; gap: 6px; padding: 2px 10px 4px; }
+.wfbtn, .wfreset { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: 11.5px; cursor: pointer; min-height: 0; }
+.wfbtn.on { border-color: var(--blue, #2a6df4); color: var(--blue, #2a6df4); background: var(--blue-soft); }
+.wfreset { border: 0; text-decoration: underline; padding: 2px 4px; }
+.wfpanel { margin: 0 10px 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--blue-soft); display: grid; gap: 8px; font-size: 12px; }
+.wfpanel label { display: grid; gap: 3px; color: var(--muted); }
+.wfpanel select { font-size: 12px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel, #fff); color: inherit; }
+.wfsigs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.wfsigs > span { color: var(--muted); margin-right: 2px; }
+.wfchip { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel, #fff); color: inherit; font-size: 11.5px; cursor: pointer; min-height: 0; }
+.wfchip.on { color: #fff; border-color: transparent; background: #6b7280; }
+.wfchip.buy.on, .wfchip.accumulate.on { background: #16a34a; }
+.wfchip.sell.on { background: #dc2626; }
+.wfchip.watch.on { background: #d97706; }
+
+/* Home: recently viewed as a single scrolling row + View all popup */
+.recwrap { position: relative; }
+.homecards.hscroll { display: flex; overflow-x: auto; scroll-snap-type: x proximity; gap: 8px; padding-bottom: 4px; scrollbar-width: none; }
+.homecards.hscroll::-webkit-scrollbar { display: none; }
+.homecards.hscroll .homecard { flex: 0 0 190px; scroll-snap-align: start; }
+.recarrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 17px; line-height: 1; cursor: pointer; box-shadow: 0 2px 8px #0003; }
+.recarrow.l { left: -8px; } .recarrow.r { right: -8px; }
+.viewall { display: inline-block; width: auto; margin-top: 2px; font-size: 12.5px; }
+.modalbox.recall { width: min(900px, 100%); }
+.modalbox.recall .homecards { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+@media (max-width: 760px) { .homecards.hscroll .homecard { flex-basis: 150px; } .recarrow { display: none; } }
+
+/* arrows sit beside the row, not over the cards */
+.recwrap { display: flex; align-items: center; gap: 6px; }
+.recwrap .homecards.hscroll { flex: 1; min-width: 0; margin-top: 0; }
+.recarrow { position: static; transform: none; flex: 0 0 22px; width: 22px; height: 22px; font-size: 15px; box-shadow: none; }
+.homecards.hscroll .homecard { flex-basis: 168px; padding: 7px 10px; }
+.viewall { margin: 0 0 0 28px; padding: 0; }
+
+/* animated arrows: a gentle nudge in their own direction plus a soft pulse ring */
+@keyframes recnudgeR { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+@keyframes recnudgeL { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-4px); } }
+@keyframes recpulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+.recarrow { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 50%, var(--line)); animation: recpulse 2s ease-out infinite; transition: background .15s, color .15s; }
+.recarrow.r { animation: recpulse 2s ease-out infinite, recnudgeR 1.4s ease-in-out infinite; }
+.recarrow.l { animation: recpulse 2s ease-out infinite, recnudgeL 1.4s ease-in-out infinite; }
+.recarrow:hover { background: var(--blue); color: #fff; animation-play-state: paused; }
+.viewall { animation: none; }
+.viewall::after { content: ''; }
+@media (prefers-reduced-motion: reduce) { .recarrow, .recarrow.l, .recarrow.r { animation: none; } }
+.homecards.hscroll { scroll-snap-type: x mandatory; } .homecards.hscroll .homecard { scroll-snap-align: start; }
+
+/* slim vertical arrow strips beside the row; the row can never widen the page */
+.homepage, .homegroup { min-width: 0; max-width: 100%; }
+.recwrap { overflow: hidden; align-items: stretch; gap: 4px; max-width: 100%; }
+.recwrap .recarrow { flex: 0 0 20px; width: 20px; height: auto; min-height: 0; border-radius: 8px; border: 0; background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); font-size: 20px; font-weight: 700; box-shadow: none; animation: none; display: flex; align-items: center; justify-content: center; padding: 0; }
+.recwrap .recarrow:hover { background: var(--blue); color: #fff; }
+.recwrap .recarrow > i { font-style: normal; display: block; animation: recnudgeR 1.4s ease-in-out infinite; }
+.recwrap .recarrow.l > i { animation-name: recnudgeL; }
+@media (prefers-reduced-motion: reduce) { .recwrap .recarrow > i { animation: none; } }
+
+/* Home: smaller text and tighter cards on every screen */
+.homepage h2 { font-size: 15px; margin: 0 0 2px; }
+.homepage h3 { font-size: 12.5px; margin: 6px 0 2px; font-weight: 600; }
+.homepage h3 .muted { font-size: 10.5px; font-weight: 400; }
+.homepage .homecards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px; margin-top: 3px; }
+.homepage .homecard { padding: 6px 9px; border-radius: 9px; gap: 0; }
+.homepage .hcname { font-size: 11.5px; }
+.homepage .hcprice { font-size: 14.5px; line-height: 1.25; }
+.homepage .hcchg { font-size: 10.5px; }
+.homepage .hcunit { font-size: 9.5px; }
+.homepage .hcnew, .homepage .hcin { font-size: 9.5px; }
+.homepage .hcinr { font-size: 11px; margin-top: 2px; padding-top: 2px; } .homepage .hcinr small { font-size: 9.5px; }
+.homepage .homegroup { margin-bottom: 2px; }
+.homepage .homecards.hscroll { display: flex; }
+.homepage .homecards.hscroll .homecard { flex: 0 0 150px; padding: 6px 9px; }
+.homepage .curswitch button, .homepage .clearrec, .homepage .viewall { font-size: 10.5px; }
+.homepage .recwrap .recarrow { font-size: 17px; }
+
+/* Home on phones: two compact cards per row, very small text */
+@media (max-width: 760px) {
+  .homepage h2 { font-size: 13.5px; }
+  .homepage h3 { font-size: 11.5px; margin: 5px 0 2px; }
+  .homepage h3 .muted { font-size: 9.5px; }
+  .homepage .homecards:not(.hscroll) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .homepage .homecard { padding: 4px 7px; border-radius: 8px; }
+  .homepage .hcname { font-size: 10.5px; }
+  .homepage .hcprice { font-size: 12.5px; line-height: 1.2; }
+  .homepage .hcchg { font-size: 9.5px; }
+  .homepage .hcunit, .homepage .hcnew, .homepage .hcin { font-size: 8.5px; }
+  .homepage .hcinr { font-size: 9.5px; } .homepage .hcinr small { font-size: 8.5px; }
+  .homepage .homecards.hscroll { gap: 5px; }
+  .homepage .homecards.hscroll .homecard { flex: 0 0 128px; }
+  .homepage .curswitch button, .homepage .clearrec, .homepage .viewall { font-size: 9.5px; }
+  .homepage .recwrap { gap: 2px; }
+  .homepage .recwrap .recarrow { display: flex; flex-basis: 14px; width: 14px; font-size: 15px; }
+}
+
+/* Watchlist: smaller text on every screen, smallest on phones */
+.watchpanel .panelhead { font-size: 11.5px; }
+.watchpanel .panelhead .cmpbtn, .watchpanel .panelhead .favbtn { font-size: 11px; padding: 0 8px; line-height: 17px; }
+.watchpanel .wfbtn, .watchpanel .wfreset { font-size: 10px; padding: 1px 8px; }
+.watchpanel .wfpanel, .watchpanel .wfpanel select, .watchpanel .wfchip { font-size: 10.5px; }
+.watchpanel .searchbox input { font-size: 10.5px; }
+.watchpanel .watch li { padding: 3px 8px; }
+.watchpanel .watch li b { font-size: 11px; }
+.watchpanel .watch .exch { font-size: 7px; }
+.watchpanel .watch .price .pv { font-size: 11px; }
+.watchpanel .watch .price small { font-size: 9px; }
+.watchpanel .watch .badge { font-size: 7.5px; line-height: 11px; }
+.watchpanel .watch .logo, .watchpanel .watch .slogo, .watchpanel .watch img { max-width: 18px; max-height: 18px; }
+.watchpanel .foot { font-size: 9px; }
+@media (max-width: 760px) {
+  .watchpanel .watch li b { font-size: 10.5px; }
+  .watchpanel .watch .price .pv { font-size: 10.5px; }
+  .watchpanel .watch .price small { font-size: 8.5px; }
+  .watchpanel .watch .badge { font-size: 7px; }
+  .watchpanel .panelhead { font-size: 11px; }
+}
+
+/* even smaller: watchlist + Home */
+.watchpanel .panelhead { font-size: 10.5px; }
+.watchpanel .panelhead .cmpbtn, .watchpanel .panelhead .favbtn { font-size: 10px; line-height: 15px; }
+.watchpanel .wtabrow button { font-size: 9.5px; line-height: 14px; }
+.watchpanel .wtabrow small { font-size: 8.5px; }
+.watchpanel .wfbtn, .watchpanel .wfreset { font-size: 9px; }
+.watchpanel .searchbox input { font-size: 9.5px; }
+.watchpanel .watch li { padding: 2px 7px; }
+.watchpanel .watch li b { font-size: 10px; }
+.watchpanel .watch .exch { font-size: 6.5px; }
+.watchpanel .watch .price .pv { font-size: 10px; }
+.watchpanel .watch .price small { font-size: 8px; }
+.watchpanel .watch .badge { font-size: 6.5px; line-height: 10px; }
+.watchpanel .foot { font-size: 8.5px; }
+.watchpanel .watch .slogo { width: 16px; height: 16px; }
+
+.homepage h2 { font-size: 13.5px; }
+.homepage h3 { font-size: 11px; margin: 4px 0 1px; }
+.homepage h3 .muted { font-size: 9px; }
+.homepage .homecards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.homepage .homecard { padding: 4px 8px; border-radius: 8px; }
+.homepage .hcname { font-size: 10px; }
+.homepage .hcprice { font-size: 12.5px; line-height: 1.2; }
+.homepage .hcchg { font-size: 9px; }
+.homepage .hcunit, .homepage .hcnew, .homepage .hcin { font-size: 8.5px; }
+.homepage .hcinr { font-size: 9.5px; } .homepage .hcinr small { font-size: 8.5px; }
+.homepage .homecards.hscroll .homecard { flex: 0 0 128px; }
+.homepage .curswitch button, .homepage .clearrec, .homepage .viewall { font-size: 9px; }
+@media (max-width: 760px) {
+  .watchpanel .watch li b, .watchpanel .watch .price .pv { font-size: 9.5px; }
+  .watchpanel .watch .price small { font-size: 7.5px; }
+  .homepage .hcprice { font-size: 11.5px; } .homepage .hcname { font-size: 9.5px; } .homepage .hcchg { font-size: 8.5px; }
+  .homepage .homecards.hscroll .homecard { flex-basis: 116px; }
+}
+
+/* watchlist filter section: small text */
+.watchpanel .wfbar { padding: 1px 8px 3px; gap: 4px; }
+.watchpanel .wfbtn, .watchpanel .wfreset { font-size: 9px; padding: 0 7px; line-height: 15px; }
+.watchpanel .wfpanel { margin: 0 8px 4px; padding: 5px 6px; gap: 5px; border-radius: 8px; font-size: 9px; }
+.watchpanel .wfpanel label, .watchpanel .wfsigs > span { font-size: 9px; gap: 2px; }
+.watchpanel .wfpanel select { font-size: 9.5px; padding: 2px 4px; }
+.watchpanel .wfchip { font-size: 9px; padding: 0 7px; line-height: 15px; }
+.watchpanel .wfsigs { gap: 4px; }

@@ -1,4 +1,5 @@
-import { useEffect, useState, type MutableRefObject } from 'react'
+import { Fragment, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useBackClose } from './backNav'
 import { api, type Candles, type HomeGroup, type HomeItem, type Quote } from './api'
 import ChartPopup from './ChartPopup'
 import type { Theme } from './theme'
@@ -14,6 +15,15 @@ export default function HomePage({ onAdded, onOpen, listId, listName, theme, mar
   const [err, setErr] = useState('')
   const [viewing, setViewing] = useState('')
   const [busy, setBusy] = useState(false)
+  const [allOpen, setAllOpen] = useState(false)
+  const recRow = useRef<HTMLDivElement>(null)
+  const slide = (d: number) => { // move whole cards so the first one is never cut off
+    const r = recRow.current, c = r?.firstElementChild as HTMLElement | null
+    if (!r || !c) return
+    const step = c.offsetWidth + 8, n = Math.max(1, Math.floor(r.clientWidth / step) - 1)
+    r.scrollTo({ left: Math.round(r.scrollLeft / step + d * n) * step, behavior: 'smooth' })
+  }
+  useBackClose(allOpen, () => setAllOpen(false))
   const [addErr, setAddErr] = useState('')
   const [usd, setUsd] = useState(() => localStorage.getItem('ls-home-usd') === '1') // commodities in US dollars instead of rupees
   // stocks whose charts you opened lately (from any page), with today's price and whether they are already in a watchlist
@@ -63,18 +73,15 @@ export default function HomePage({ onAdded, onOpen, listId, listName, theme, mar
     } catch (ex) { setAddErr((ex as Error).message) } finally { setBusy(false) }
   }
 
-  return (
-    <div className="page homepage">
-      <h2>Home</h2>
-      {err && <div className="banner" role="alert">{err}</div>}
-      {!groups && !err && <div className="muted">Loading…</div>}
-      {recent.length > 0 && (
+  const recentSection = recent.length > 0 && (
         <section className="homegroup">
           <h3>Recently viewed<span className="muted"> · stocks whose charts you opened</span>
             <button className="linkbtn clearrec" onClick={() => { clearRecent(); setRecent([]) }} title="Forget this list">Clear</button>
           </h3>
-          <div className="homecards">
-            {recent.map(recItem).map((i) => (
+          <div className="recwrap">
+            <button className="recarrow l" aria-label="Scroll left" title="Scroll left" onClick={() => slide(-1)}><i>‹</i></button>
+            <div className="homecards hscroll" ref={recRow}>
+              {recent.map(recItem).map((i) => (
               <button key={i.symbol} className="homecard" onClick={() => { setAddErr(''); setViewing(i.symbol) }} title={`Open the ${i.name} chart`}>
                 <span className="hcname">{i.name}{i.in_watchlist ? <span className="hcin" title="In your watchlist"> ✓</span> : <span className="hcnew"> + add</span>}</span>
                 {i.ok && i.price !== null ? (
@@ -86,11 +93,21 @@ export default function HomePage({ onAdded, onOpen, listId, listName, theme, mar
                 <span className="muted hcunit">{i.unit}</span>
               </button>
             ))}
+            </div>
+            <button className="recarrow r" aria-label="Scroll right" title="Scroll right" onClick={() => slide(1)}><i>›</i></button>
           </div>
+          {recent.length > 3 && <button className="linkbtn viewall" onClick={() => setAllOpen(true)}>View all {recent.length} →</button>}
         </section>
-      )}
-      {groups?.map((g) => (
-        <section key={g.id} className="homegroup">
+  )
+
+  return (
+    <div className="page homepage">
+      <h2>Home</h2>
+      {err && <div className="banner" role="alert">{err}</div>}
+      {!groups && !err && <div className="muted">Loading…</div>}
+      {groups && [...groups].sort((a, b) => Number(b.id === 'commodities') - Number(a.id === 'commodities')).map((g) => (
+        <Fragment key={g.id}>
+        <section className="homegroup">
           <h3>{g.title}{g.note && !(g.id === 'commodities' && usd) && <span className="muted"> · {g.note}</span>}{g.id === 'commodities' && usd && <span className="muted"> · US dollar futures</span>}
             {g.id === 'commodities' && (
               <span className="curswitch" role="group" aria-label="Show commodity prices in">
@@ -115,7 +132,31 @@ export default function HomePage({ onAdded, onOpen, listId, listName, theme, mar
             ))}
           </div>
         </section>
+        {g.id === 'currencies' && recentSection}
+        </Fragment>
       ))}
+      {(!groups || !groups.some((g) => g.id === 'currencies')) && recentSection}
+      {allOpen && (
+        <div className="modalback" onClick={() => setAllOpen(false)}>
+          <div className="modalbox recall" role="dialog" aria-label="Recently viewed" onClick={(e) => e.stopPropagation()}>
+            <div className="modalhead"><b>Recently viewed</b><button className="iconbtn" title="Close" onClick={() => setAllOpen(false)}>✕</button></div>
+            <div className="homecards">
+              {recent.map(recItem).map((i) => (
+                <button key={i.symbol} className="homecard" onClick={() => { setAllOpen(false); setAddErr(''); setViewing(i.symbol) }}>
+                  <span className="hcname">{i.name}{i.in_watchlist ? <span className="hcin"> ✓</span> : <span className="hcnew"> + add</span>}</span>
+                  {i.ok && i.price !== null ? (
+                    <>
+                      <b className="hcprice">{i.cur}{fmt(i.price)}</b>
+                      <span className={`hcchg ${cls(i.change)}`}>{(i.change ?? 0) >= 0 ? '▲ +' : '▼ -'}{i.cur}{fmt(Math.abs(i.change ?? 0))} ({(i.change ?? 0) >= 0 ? '+' : ''}{i.change_pct?.toFixed(2)}%)</span>
+                    </>
+                  ) : <span className="muted">No price right now</span>}
+                  <span className="muted hcunit">{i.unit}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       {shown && (
         <ChartPopup symbol={shown.symbol} theme={theme} marketOpen={marketOpen} cache={cache} onClose={() => { setViewing(''); setRecent(getRecent()) }}
           header={<span className="muted">{shown.name} · {shown.unit}{shown.contract && ` · ${shown.contract}`}{shown.inr && ` · ≈ ₹${fmt(shown.inr.price)} ${shown.inr.unit}`}</span>}
