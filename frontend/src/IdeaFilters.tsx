@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { Swing } from './api'
 import { Chips, Switch, heavy, inZone, RSI_ZONES, type MacdMode, type RsiZone, type Side } from './FilterUi'
 import { useDrag } from './useDrag'
-import { useWinMode, WinButtons } from './winMode'
+import { scale, useWinMode, WinButtons } from './winMode'
 
 /** Anything the filters can be applied to: a trade idea or a sector stock (cap and sector are only there for ideas). */
 export interface Filterable { swing: Swing | null; rr?: number | null; cap_class?: string; sector?: string }
@@ -90,8 +90,8 @@ export function activeLabels(f: IdeaFilter): string[] {
 
 const sizeKey = (id: string) => (id ? `ls-idf-size-${id}` : 'ls-idf-size')
 const startSize = (id: string): { w: number; h: number } => {
-  const max = { w: window.innerWidth * 0.98, h: window.innerHeight * 0.96 }
-  const def = { w: 400, h: Math.min(720, window.innerHeight * 0.86) }
+  const k = scale(), max = { w: (window.innerWidth / k) * 0.96, h: (window.innerHeight / k) * 0.94 } // the window's own units (large screens are zoomed)
+  const def = { w: 400, h: Math.min(720, max.h * 0.92) }
   try {
     const v = { ...def, ...JSON.parse(localStorage.getItem(sizeKey(id)) ?? '{}') }
     return { w: Math.min(v.w, max.w), h: Math.min(v.h, max.h) }
@@ -108,7 +108,11 @@ export default function IdeaFilters({ f, set, reset, count, sectors, caps, match
   const [size] = useState(() => startSize(storeId))
   const win = useWinMode()
   useBackClose(true, onClose)
-  const { ref, pos, handle } = useDrag(storeId ? `ls-idf-pos-${storeId}` : 'ls-idf-pos', { x: Math.max(0, window.innerWidth - size.w - 100), y: 90 })
+  // it always opens in the middle of the window (a place you dragged it to is not kept between openings)
+  const posKey = storeId ? `ls-idf-pos-${storeId}` : 'ls-idf-pos'
+  useState(() => { try { localStorage.removeItem(posKey) } catch { /* private mode */ } })
+  const k = scale()
+  const { ref, pos, handle } = useDrag(posKey, { x: Math.max(0, (window.innerWidth / k - size.w) / 2), y: Math.max(0, (window.innerHeight / k - size.h) / 2) })
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -129,6 +133,7 @@ export default function IdeaFilters({ f, set, reset, count, sectors, caps, match
         <div className="cmphead" {...handle} title="Drag to move; resize from the bottom-right corner">
           <b>Filters</b><span className="muted"><b>{matches}</b> of {total} match</span>
           <div className="grow" />
+          {win.mode !== 'min' && <button className="noreset hdreset" onClick={reset} title="Back to the starting filters">Reset filters</button>}
           <WinButtons mode={win.mode} setMode={win.setMode} onClose={onClose} />
         </div>
         <div className="nofilters fltbody">
@@ -200,7 +205,6 @@ export default function IdeaFilters({ f, set, reset, count, sectors, caps, match
         </div>
         <div className="fltfoot">
           <span className="muted">{note}</span>
-          <button className="noreset" onClick={reset} title="Back to the starting filters">Reset filters</button>
         </div>
       </div>
     </div>
