@@ -1,3 +1,4 @@
+import { useBackClose } from './backNav'
 import { useEffect, useState, type MutableRefObject, type ReactNode } from 'react'
 import StockLogo from './StockLogo'
 import { api, type Candles, type StockCheck } from './api'
@@ -59,6 +60,7 @@ export default function ComparePopup({ symbols, theme, marketOpen, cache, onBuy,
   const [err, setErr] = useState('')
   const [size] = useState(startSize)
   const win = useWinMode()
+  useBackClose(true, onClose)
   const { ref, pos, handle } = useDrag('ls-cmp-pos2', { x: Math.max(0, window.innerWidth - size.w - 8), y: Math.max(0, (window.innerHeight - size.h) / 2) })
   // remember the size after the corner is dragged
   useEffect(() => {

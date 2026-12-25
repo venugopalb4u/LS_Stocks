@@ -1,3 +1,4 @@
+import { useBackClose } from './backNav'
 import { useEffect, useState } from 'react'
 import type { Swing } from './api'
 import { Chips, Switch, heavy, inZone, RSI_ZONES, type MacdMode, type RsiZone, type Side } from './FilterUi'
@@ -106,6 +107,7 @@ export default function IdeaFilters({ f, set, reset, count, sectors, caps, match
 }) {
   const [size] = useState(() => startSize(storeId))
   const win = useWinMode()
+  useBackClose(true, onClose)
   const { ref, pos, handle } = useDrag(storeId ? `ls-idf-pos-${storeId}` : 'ls-idf-pos', { x: Math.max(0, window.innerWidth - size.w - 100), y: 90 })
   useEffect(() => {
     const el = ref.current

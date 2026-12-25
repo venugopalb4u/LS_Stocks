@@ -1,3 +1,4 @@
+import { useBackClose } from './backNav'
 import { useEffect, useState, type MutableRefObject, type ReactNode } from 'react'
 import { api, type Candles } from './api'
 import { mine } from './auth'
@@ -42,6 +43,7 @@ export default function ChartPopup({ symbol: first, header, actions, levels, sta
   symbol: string; header?: ReactNode; actions?: ReactNode; levels?: { entry: number; stop?: number; target: number } | null
   startClean?: boolean; theme: Theme; marketOpen: boolean; cache: MutableRefObject<Map<string, Candles>>; onClose: () => void
 }) {
+  useBackClose(true, onClose) // the phone's Back button closes this window
   // the stock shown can be switched from the title bar; what the caller passed (levels, header, buttons) belongs to the first one only
   const [symbol, setSymbol] = useState(first)
   useEffect(() => setSymbol(first), [first])
@@ -91,6 +93,7 @@ export default function ChartPopup({ symbol: first, header, actions, levels, sta
           <button className="iconbtn sm" title="Close (Esc)" onClick={onClose}>×</button>
         </div>
         <StockWheel symbols={[...fav, ...rest].map((x) => x.symbol)} value={symbol} onChange={setSymbol} />
+        <StockWheel compact symbols={[...fav, ...rest].map((x) => x.symbol)} value={symbol} onChange={setSymbol} />
         <div className="modalchart">
           <ChartPane key={symbol} symbol={symbol} levels={same ? levels : null} startClean={startClean}
             theme={theme} marketOpen={marketOpen} cache={cache} defaultInterval="1d" compact />

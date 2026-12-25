@@ -1,3 +1,4 @@
+import { useBackClose } from './backNav'
 import { useEffect, useRef, useState } from 'react'
 import OptionChainPanel from './OptionChainPanel'
 import { fmt, short } from './util'
@@ -11,6 +12,7 @@ export default function OptionChainPopup({ symbol, price, onClose, onSettings }:
   const [pos, setPos] = useState<Box>(() => {
     try { return JSON.parse(localStorage.getItem(KEY) ?? '') as Box } catch { return { x: 40, y: 56 } }
   })
+  useBackClose(true, onClose)
   const [min, setMin] = useState(false)
   const [max, setMax] = useState(false)
   // the size you gave it last time (the CSS max-width / max-height keep it inside a smaller window)

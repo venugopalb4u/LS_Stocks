@@ -1,3 +1,4 @@
+import { useBackClose } from './backNav'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LIBRARY, MAX_PANES } from './indicatorLib'
 import { useDrag } from './useDrag'
@@ -8,6 +9,7 @@ const TONE: Record<string, string> = { Trend: 'cat-trend', Momentum: 'cat-mom', 
 export default function IndicatorPicker({ active, onAdd, onRemove, onClose }: {
   active: Set<string>; onAdd: (id: string) => string | null; onRemove: (id: string) => void; onClose: () => void
 }) {
+  useBackClose(true, onClose)
   const [q, setQ] = useState('')
   const [tip, setTip] = useState(false)
   const [err, setErr] = useState<{ id: string; text: string } | null>(null)

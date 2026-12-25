@@ -1,3 +1,4 @@
+import { useBackClose } from './backNav'
 import { useEffect } from 'react'
 import type { Profile } from './auth'
 import SubscriptionBar from './SubscriptionBar'
@@ -7,6 +8,7 @@ import { ONLINE_PAYMENTS } from './business'
 
 /** The plans and the payment, in a window over whatever the person is doing. */
 export default function SubscribeModal({ profile, onSent, onClose }: { profile: Profile; onSent: (p: Profile) => void; onClose: () => void }) {
+  useBackClose(true, onClose)
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', key)

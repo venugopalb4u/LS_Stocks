@@ -1,3 +1,4 @@
+import { useBackClose } from './backNav'
 import { useEffect, useState } from 'react'
 import StockLogo from './StockLogo'
 import { api, type StockCheck, type BuyCheckItem } from './api'
@@ -8,6 +9,7 @@ const ICON: Record<BuyCheckItem['status'], string> = { good: '✓', warn: '!', b
 /** The pre-buy checklist: trend, place in the channel, volume quality, delivery %, RSI / MACD, reward against risk, results date and any sell triggers.
  *  Shown before a buy is recorded; the buyer decides whether to go on. Takes the symbol; calls onProceed when the buyer chooses to go on. */
 export default function BuyCheck({ symbol, onProceed, onClose }: { symbol: string; onProceed: () => void; onClose: () => void }) {
+  useBackClose(true, onClose)
   const [a, setA] = useState<Partial<StockCheck> | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => {

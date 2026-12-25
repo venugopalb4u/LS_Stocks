@@ -22,10 +22,11 @@ export function IndLegend({ ind, rsiNow, macdNow, onToggle, onOpen, extras, onTo
   extras: ExtraRow[]; onToggleExtra: (id: string) => void; onRemoveExtra: (id: string) => void
 }) {
   const [collapsed, setCollapsed] = useState(true) // minimised until the user opens it
-  const row = (which: string, shown: boolean, name: string, values: string, toggle: () => void, remove?: () => void) => {
+  const row = (which: string, shown: boolean, name: string, values: string, toggle: () => void, remove?: () => void, closeLeft = false) => {
     const tag = which.startsWith('x:') ? name : which.toUpperCase()
     return (
       <div className={`indrow ${shown ? '' : 'off'}`} data-ind key={which}>
+        {closeLeft && <button className="indclose" title={`Close ${tag} (hide this panel)`} aria-label={`Close ${tag}`} onClick={toggle}>×</button>}
         <span className="indname">{name}</span>
         {shown && <span className="indvals">{values}</span>}
         <button title={shown ? `Hide ${tag}` : `Show ${tag}`} onClick={toggle}><Eye off={!shown} /></button>
@@ -35,8 +36,8 @@ export function IndLegend({ ind, rsiNow, macdNow, onToggle, onOpen, extras, onTo
       </div>
     )
   }
-  const rsiRow = () => row('rsi', ind.showRsi, `RSI (${ind.rsiPeriod})  ${ind.rsiLow}/${ind.rsiHigh}`, rsiNow === null ? '' : rsiNow.toFixed(2), () => onToggle('rsi'))
-  const macdRow = () => row('macd', ind.showMacd, `MACD (${ind.macdFast}, ${ind.macdSlow}, ${ind.macdSignal})`, macdNow.m === undefined ? '' : `${macdNow.m.toFixed(2)}  ${macdNow.s?.toFixed(2)}`, () => onToggle('macd'))
+  const rsiRow = () => row('rsi', ind.showRsi, `RSI (${ind.rsiPeriod})  ${ind.rsiLow}/${ind.rsiHigh}`, rsiNow === null ? '' : rsiNow.toFixed(2), () => onToggle('rsi'), undefined, !!slot)
+  const macdRow = () => row('macd', ind.showMacd, `MACD (${ind.macdFast}, ${ind.macdSlow}, ${ind.macdSignal})`, macdNow.m === undefined ? '' : `${macdNow.m.toFixed(2)}  ${macdNow.s?.toFixed(2)}`, () => onToggle('macd'), undefined, !!slot)
   if (slot) return <div className="indlegend inpane" style={{ top }}>{slot === 'rsi' ? rsiRow() : macdRow()}</div>
   return (
     <div className="indlegend">

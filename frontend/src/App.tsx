@@ -1,3 +1,4 @@
+import { useBackClose, usePageHistory } from './backNav'
 import Brand from './Brand'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import StockLogo from './StockLogo'
@@ -136,6 +137,11 @@ export default function App() {
   }, [focus])
   const [split, setSplit] = useState(false) // two charts side by side, each with its own timeframe
   const [err, setErr] = useState('')
+  // the phone's Back button: closes a sheet, otherwise goes to the page you came from (see backNav.ts)
+  useBackClose(moreOpen, () => setMoreOpen(false))
+  useBackClose(mFilters, () => setMFilters(false))
+  const navSnap = useMemo(() => ({ view, tab, mkt, showWatch, selected }), [view, tab, mkt, showWatch, selected])
+  usePageHistory(`${view}|${tab}|${mkt}|${mobile ? showWatch : ''}`, navSnap, (s) => { setView(s.view); setTab(s.tab); setMkt(s.mkt); if (mobile) setShowWatch(s.showWatch); if (s.selected) setSelected(s.selected) })
 
   useEffect(() => {
     const p = new URLSearchParams(location.search)
