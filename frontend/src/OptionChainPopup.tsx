@@ -12,6 +12,7 @@ export default function OptionChainPopup({ symbol, price, onClose, onSettings }:
     try { return JSON.parse(localStorage.getItem(KEY) ?? '') as Box } catch { return { x: 40, y: 56 } }
   })
   const [min, setMin] = useState(false)
+  const [max, setMax] = useState(false)
   // the size you gave it last time (the CSS max-width / max-height keep it inside a smaller window)
   const [size] = useState<{ width?: number; height?: number }>(() => {
     try { return JSON.parse(localStorage.getItem(SIZE_KEY) ?? '{}') } catch { return {} }
@@ -66,12 +67,13 @@ export default function OptionChainPopup({ symbol, price, onClose, onSettings }:
   }
 
   return (
-    <div ref={root} className={`optpop ${min ? 'min' : ''}`} style={{ left: pos.x, top: pos.y, ...size }}>
+    <div ref={root} className={`optpop ${min ? 'min' : ''} ${max ? 'max' : ''}`} style={{ left: pos.x, top: pos.y, ...size }}>
       <div className="optpop-head" onPointerDown={startDrag} onDoubleClick={() => setMin(!min)} title="Drag to move · double-click to collapse">
         <b>{short(symbol)} option chain</b>
         {price !== undefined && <span className="muted">spot {fmt(price)}</span>}
         <span className="grow" />
         <button className="iconbtn sm" title={min ? 'Expand' : 'Collapse'} onClick={() => setMin(!min)}>{min ? '▢' : '–'}</button>
+        <button className="iconbtn sm winbtn" title={max ? 'Restore the size' : 'Maximise over the chart'} onClick={() => { setMax(!max); setMin(false) }}>{max ? '❐' : '☐'}</button>
         <button className="iconbtn sm" title="Close" onClick={onClose}>×</button>
       </div>
       <div className="optpop-body" hidden={min}>

@@ -126,7 +126,7 @@ Click **Indicators ▾**. The number in brackets is how many things are switched
 |---|---|
 | Trend channel | A trend line with an upper and lower band through the bars you can see |
 | ZigZag (HH/HL/LH/LL) | Swing highs and lows, with the percent move of each leg |
-| Range high / low | Horizontal lines at the top and bottom of the recent range |
+| Range high / low | Horizontal lines at the top and bottom of the recent range (off until you tick it) |
 | Big volume days | Thick bars where volume was unusually high |
 | OI support / resistance | Option-writer support and resistance levels |
 

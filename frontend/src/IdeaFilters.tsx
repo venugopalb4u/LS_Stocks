@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Swing } from './api'
 import { Chips, Switch, heavy, inZone, RSI_ZONES, type MacdMode, type RsiZone, type Side } from './FilterUi'
 import { useDrag } from './useDrag'
+import { useWinMode, WinButtons } from './winMode'
 
 /** Anything the filters can be applied to: a trade idea or a sector stock (cap and sector are only there for ideas). */
 export interface Filterable { swing: Swing | null; rr?: number | null; cap_class?: string; sector?: string }
@@ -104,6 +105,7 @@ export default function IdeaFilters({ f, set, reset, count, sectors, caps, match
   sectors: string[]; caps: string[]; matches: number; total: number; onClose: () => void
 }) {
   const [size] = useState(() => startSize(storeId))
+  const win = useWinMode()
   const { ref, pos, handle } = useDrag(storeId ? `ls-idf-pos-${storeId}` : 'ls-idf-pos', { x: Math.max(0, window.innerWidth - size.w - 100), y: 90 })
   useEffect(() => {
     const el = ref.current
@@ -121,11 +123,11 @@ export default function IdeaFilters({ f, set, reset, count, sectors, caps, match
 
   return (
     <div className="cmplayer">
-      <div ref={ref} className="fltbox" style={{ left: pos.x, top: pos.y, width: size.w, height: size.h }} role="dialog" aria-label="Trade idea filters">
+      <div ref={ref} className={`fltbox ${win.mode}`} style={win.style({ left: pos.x, top: pos.y, width: size.w, height: size.h })} role="dialog" aria-label="Trade idea filters">
         <div className="cmphead" {...handle} title="Drag to move; resize from the bottom-right corner">
           <b>Filters</b><span className="muted"><b>{matches}</b> of {total} match</span>
           <div className="grow" />
-          <button className="iconbtn sm" title="Close (Esc)" onClick={onClose}>×</button>
+          <WinButtons mode={win.mode} setMode={win.setMode} onClose={onClose} />
         </div>
         <div className="nofilters fltbody">
           {/* 1. setup */}

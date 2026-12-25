@@ -9,6 +9,7 @@ export default function IndicatorPicker({ active, onAdd, onRemove, onClose }: {
   active: Set<string>; onAdd: (id: string) => string | null; onRemove: (id: string) => void; onClose: () => void
 }) {
   const [q, setQ] = useState('')
+  const [tip, setTip] = useState(false)
   const [err, setErr] = useState<{ id: string; text: string } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const { ref, pos, handle } = useDrag('ls-picker-pos', { x: 10, y: 28 })
@@ -44,7 +45,9 @@ export default function IndicatorPicker({ active, onAdd, onRemove, onClose }: {
 
   return (
     <div ref={ref} className="indpicker" data-picker style={{ left: pos.x, top: pos.y, width: size.width, height: size.height, maxHeight: `calc(100% - ${pos.y + 12}px)` }}>
-      <div className="indpophead" {...handle}><b>Indicators</b><button className="iconbtn sm" onClick={onClose} title="Close">×</button></div>
+      <div className="indpophead" {...handle}><b>Indicators</b>
+        <button className="infobtn" aria-label="About these indicators" aria-expanded={tip} onClick={() => setTip((v) => !v)} onMouseEnter={() => setTip(true)} onMouseLeave={() => setTip(false)}>i</button><button className="iconbtn sm" onClick={onClose} title="Close">×</button></div>
+      {tip && <div className="infotip" role="tooltip">The 10 most-used indicators for entry and exit decisions, roughly in order of popularity. RSI, MACD, SMA, Bollinger, pivots and the trend channel are already in the chart controls. Up to {MAX_PANES} panel indicators at once. Click a row's eye, ⋯ or ⓘ in the chart legend to hide, adjust or learn it.</div>}
       <input ref={input} className="pickersearch" placeholder="Search (e.g. supertrend, trend, volume)" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="pickerlist">
         {list.length === 0 && <div className="muted pad">No indicator matches "{q}".</div>}
@@ -66,7 +69,6 @@ export default function IndicatorPicker({ active, onAdd, onRemove, onClose }: {
           )
         })}
       </div>
-      <div className="muted hint">The 10 most-used indicators for entry and exit decisions, roughly in order of popularity. RSI, MACD, SMA, Bollinger, pivots and the trend channel are already in the chart controls. Up to {MAX_PANES} panel indicators at once. Click a row's eye, ⋯ or ⓘ in the chart legend to hide, adjust or learn it.</div>
     </div>
   )
 }

@@ -88,7 +88,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   }
   const [ind, setIndState] = useState<IndSettings>(() => (startClean ? { ...loadInd(), showRsi: false, showMacd: false } : L?.ind ? { ...loadInd(), ...L.ind } : loadInd()))
   const setInd = (p: Partial<IndSettings>) => setIndState((cur) => { const n = { ...cur, ...p }; if (!startClean) saveInd(n); return n })
-  const [overlays, setOverlays] = useState<Overlays>(() => ({ sma20: !startClean, sma50: !startClean, sma200: false, bb: false, trend: true, zigzag: true, range: true, bigVolume: true, bigVolumeTimes: Number(localStorage.getItem('ls-vol-times')) || 2.5, zigzagMult: Number(localStorage.getItem('ls-zz-mult')) || 2.5, ...L?.overlays }))
+  const [overlays, setOverlays] = useState<Overlays>(() => ({ sma20: !startClean, sma50: !startClean, sma200: false, bb: false, trend: true, zigzag: true, range: false, bigVolume: true, bigVolumeTimes: Number(localStorage.getItem('ls-vol-times')) || 2.5, zigzagMult: Number(localStorage.getItem('ls-zz-mult')) || 2.5, ...L?.overlays }))
   const [data, setData] = useState<Candles | null>(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
@@ -155,7 +155,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   const isClean = !overlays.sma20 && !overlays.sma50 && !overlays.sma100 && !overlays.sma200 && !overlays.bb && pivotType === 'off' && !showLevels
     && !ind.showRsi && !ind.showMacd && !extras.some((x) => x.shown)
   function cleanChart() {
-    setOverlays((o) => ({ ...o, sma20: false, sma50: false, sma100: false, sma200: false, bb: false, range: true }))
+    setOverlays((o) => ({ ...o, sma20: false, sma50: false, sma100: false, sma200: false, bb: false, range: false }))
     setPivotType('off'); setPivotRates(false); setShowLevels(false)
     setInd({ showRsi: false, showMacd: false })
     setExtras((cur) => cur.map((x) => ({ ...x, shown: false })))
@@ -192,7 +192,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
   const prevClose = data && bi > 0 ? data.close[bi - 1] : data && bi === 0 ? data.open[0] : 0
   const chg = data && bi >= 0 ? data.close[bi] - prevClose : 0
   const chgPct = prevClose ? (chg / prevClose) * 100 : 0
-  const activeCount = [overlays.trend, overlays.zigzag, overlays.range !== false, overlays.sma20, overlays.sma50, overlays.sma100, overlays.sma200, overlays.bb, ind.showRsi, ind.showMacd, showLevels, pivotType !== 'off'].filter(Boolean).length
+  const activeCount = [overlays.trend, overlays.zigzag, !!overlays.range, overlays.sma20, overlays.sma50, overlays.sma100, overlays.sma200, overlays.bb, ind.showRsi, ind.showMacd, showLevels, pivotType !== 'off'].filter(Boolean).length
   // the Indicators menu closes when you click anywhere else
   useEffect(() => {
     if (!menu) return

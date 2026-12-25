@@ -2,6 +2,7 @@ import type { OiLevel } from './oiLevels'
 import { rangeStart, type Range } from './ranges'
 import {
   CandlestickSeries,
+  BaselineSeries,
   type IPriceLine,
   ColorType,
   CrosshairMode,
@@ -89,7 +90,7 @@ function buyTitle(qty: number, avg: number, price: number) {
 }
 
 /** An indicator panel opens at least this tall (px), so it can be read without dragging it bigger. */
-const MIN_PANE = 120
+const MIN_PANE = 150
 
 /** How many candles ahead the trend channel is projected. */
 const TREND_AHEAD = 100
@@ -321,7 +322,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     //    solid across the loaded bars and dotted 100 bars into the future.
     levelsRef.current = []
     let refit: (a: number, b: number) => void = () => {}
-    const trendOn = overlays.trend, rangeOn = overlays.range !== false
+    const trendOn = overlays.trend, rangeOn = !!overlays.range
     if ((trendOn || rangeOn) && n >= 8) {
       const mk = (color: string, width: 1 | 2 | 3, style: LineStyle, tag = false) =>
         chart.addSeries(LineSeries, { color, lineWidth: width, lineStyle: style, lastValueVisible: tag, priceLineVisible: false, crosshairMarkerVisible: false })
@@ -519,12 +520,18 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     const rsiPane = showPanes && indSet.showRsi ? nextPane++ : -1
     const macdPane = showPanes && indSet.showMacd ? nextPane++ : -1
     if (rsiPane > 0) {
+      // the 30-70 zone is shaded: a flat line at the upper level filled down to the lower level
+      const zone = chart.addSeries(BaselineSeries, {
+        baseValue: { type: 'price', price: indSet.rsiLow }, topLineColor: 'transparent', bottomLineColor: 'transparent',
+        topFillColor1: 'rgba(124, 92, 255, 0.20)', topFillColor2: 'rgba(38, 166, 154, 0.10)', bottomFillColor1: 'transparent', bottomFillColor2: 'transparent',
+        lineVisible: false, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+      }, rsiPane)
+      zone.setData(t.map((time) => ({ time, value: indSet.rsiHigh })))
       const rsi = chart.addSeries(LineSeries, { color: pal.rsi, lineWidth: 2, priceLineVisible: false, title: `RSI ${indSet.rsiPeriod}` }, rsiPane)
       rsi.setData(line(data.time, calc.rsi))
       rsi.createPriceLine({ price: indSet.rsiHigh, color: '#ef535088', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' })
       rsi.createPriceLine({ price: indSet.rsiLow, color: '#26a69a88', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' })
       chart.panes()[rsiPane].setStretchFactor(1.4)
-      chart.panes()[rsiPane].setHeight(Math.max(savedH.rsi ?? 0, MIN_PANE))
     }
     if (macdPane > 0) {
       const hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, macdPane)
@@ -534,7 +541,6 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       const sg = chart.addSeries(LineSeries, { color: '#f57c00', lineWidth: 1, priceLineVisible: false, title: 'Signal' }, macdPane)
       sg.setData(t.map((time, i) => ({ time, value: calc.macd.signal[i] })))
       chart.panes()[macdPane].setStretchFactor(1.6)
-      chart.panes()[macdPane].setHeight(Math.max(savedH.macd ?? 0, MIN_PANE))
     }
     // extra indicators from the Indicators button: overlays on the price pane, oscillators in their own panes
     let paneNo = nextPane
@@ -555,10 +561,30 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
           }) as never)
           if (isPane && li === 0) for (const lv of out.levels ?? []) sr.createPriceLine({ price: lv.price, color: lv.color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' })
         })
-        if (isPane) { chart.panes()[pi].setStretchFactor(1.2); chart.panes()[pi].setHeight(MIN_PANE) }
+        if (isPane) { chart.panes()[pi].setStretchFactor(1.2) }
       }
     }
     if (paneNo > 1) chart.panes()[0].setStretchFactor(5)
+    // every indicator panel opens readable: about a fifth of the chart (at least MIN_PANE px), without squeezing the price below ~40%.
+    // Done once the chart has its real size, and again when the window changes size; a height the user dragged to is kept if it is taller.
+    const fitPanes = () => {
+      const total = box.current?.clientHeight ?? 0
+      const count = paneNo - 1
+      if (count < 1 || total < 240) return
+      const per = Math.min(Math.max(MIN_PANE, Math.round(total * 0.22)), Math.round((total * 0.6) / count))
+      const ps = chart.panes()
+      // stretch factors in pixels: every panel gets its height, the price pane takes what is left (setHeight on one pane resizes the others)
+      const h: number[] = []
+      if (rsiPane > 0) h[rsiPane] = Math.max(savedH.rsi ?? 0, per)
+      if (macdPane > 0) h[macdPane] = Math.max(savedH.macd ?? 0, per)
+      for (let i = nextPane; i < paneNo; i++) h[i] = per
+      const used = h.reduce((a, v) => a + (v ?? 0), 0)
+      ps[0].setStretchFactor(Math.max(total - 30 - used, total * 0.4))
+      h.forEach((v, i) => { if (v && ps[i]) ps[i].setStretchFactor(v) })
+    }
+    fitPanes()
+    window.setTimeout(fitPanes, 120)
+    chart.timeScale().subscribeSizeChange(fitPanes)
 
     const viewKey = `${data.symbol}|${data.interval}`
     const picked = range && range.interval === data.interval ? range : null // wait for that candle size to load

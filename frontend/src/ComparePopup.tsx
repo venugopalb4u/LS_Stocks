@@ -4,6 +4,7 @@ import { api, type Candles, type StockCheck } from './api'
 import ChartPane from './ChartPane'
 import type { Theme } from './theme'
 import { useDrag } from './useDrag'
+import { useWinMode, WinButtons } from './winMode'
 import { fmt, short } from './util'
 
 const SIZE_KEY = 'ls-cmp-size2'
@@ -57,6 +58,7 @@ export default function ComparePopup({ symbols, theme, marketOpen, cache, onBuy,
   const [rows, setRows] = useState<Record<string, Row>>({}) // what has been loaded so far, kept while stocks come and go
   const [err, setErr] = useState('')
   const [size] = useState(startSize)
+  const win = useWinMode()
   const { ref, pos, handle } = useDrag('ls-cmp-pos2', { x: Math.max(0, window.innerWidth - size.w - 8), y: Math.max(0, (window.innerHeight - size.h) / 2) })
   // remember the size after the corner is dragged
   useEffect(() => {
@@ -100,12 +102,12 @@ export default function ComparePopup({ symbols, theme, marketOpen, cache, onBuy,
 
   return (
     <div className="cmplayer">
-      <div ref={ref} className="cmpbox" style={{ left: pos.x, top: pos.y, width: size.w, height: size.h }} role="dialog" aria-label="Compare stocks">
+      <div ref={ref} className={`cmpbox ${win.mode}`} style={win.style({ left: pos.x, top: pos.y, width: size.w, height: size.h })} role="dialog" aria-label="Compare stocks">
         <div className="cmphead" {...handle} title="Drag to move; resize from the bottom-right corner">
           <b>Compare</b><span className="muted">{symbols.map(short).join(' · ')}</span>
           <span className="muted cmphint">Tick or untick stocks in the watchlist to change this (up to 3)</span>
           <div className="grow" />
-          <button className="iconbtn sm" title="Close (Esc)" onClick={onClose}>×</button>
+          <WinButtons mode={win.mode} setMode={win.setMode} onClose={onClose} />
         </div>
         {err && <div className="fielderr">{err}</div>}
 

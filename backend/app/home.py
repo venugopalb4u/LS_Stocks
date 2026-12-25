@@ -16,6 +16,8 @@ GROUPS = [
     {"id": "indices", "title": "Indian indices", "items": [
         {"symbol": "^NSEI", "name": "NIFTY 50", "unit": "points"},
         {"symbol": "^NSEBANK", "name": "BANK NIFTY", "unit": "points"},
+        {"symbol": "NIFTY_FIN_SERVICE.NS", "name": "FIN NIFTY", "unit": "points"},
+        {"symbol": "^CNXIT", "name": "NIFTY IT", "unit": "points"},
     ]},
     {"id": "currencies", "title": "Currencies", "items": [
         {"symbol": DOLLAR_INDEX, "name": "US Dollar Index", "unit": "dollar vs six major currencies"},

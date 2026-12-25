@@ -1,8 +1,8 @@
 :root {
-  --bg: #eef1f6; --panel: #fff; --panel2: #f7f9fc; --line: #e5e9f0; --line2: #eef1f6;
-  --text: #1f2937; --muted: #6b7686; --blue: #1a6cf0; --blue-soft: #e8f0fe; --on-accent: #fff;
+  --bg: #dcecf1; --panel: #f4f9fb; --panel2: #e8f1f6; --line: #d3e1ea; --line2: #e1ecf2;
+  --text: #14253a; --muted: #4f6176; --blue: #1a6cf0; --blue-soft: #d8e8fa; --on-accent: #fff;
   --up: #1e9e62; --down: #e5484d; --up-soft: #e6f6ee; --down-soft: #fdecec; --amber: #e8890c; --amber-soft: #fff4e0;
-  --field: #fff; --field-bd: #d5dbe5; --shadow: #1f293722; --sel: #eef3fb; --banner-bd: #f3b4b6; --banner-tx: #a3262a; --warn-tx: #a6620a;
+  --field: #f8fbfd; --field-bd: #c3d3df; --shadow: #1f293722; --sel: #dfedf5; --banner-bd: #f3b4b6; --banner-tx: #a3262a; --warn-tx: #a6620a;
   color-scheme: light;
 }
 :root[data-theme='dark'] {
@@ -1372,3 +1372,57 @@ button.tile:hover { filter: brightness(1.12); }
 /* welcome sound switch, top right of the sign-in page */
 .soundbtn { position: absolute; top: 14px; right: 16px; z-index: 5; width: 42px; height: 42px; min-height: 0 !important; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); font-size: 18px; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px -8px rgba(20, 40, 90, .4); transition: transform .2s, box-shadow .2s; display: grid; place-items: center; padding: 0; }
 .soundbtn:hover { transform: scale(1.08); }
+
+/* Indicators panel: the long help text lives behind an (i) button */
+.indpophead { position: relative; justify-content: flex-start; } .indpophead .iconbtn { margin-left: auto; }
+.infobtn { margin-left: 8px; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent; color: var(--muted); font: italic 700 12px/1 Georgia, serif; cursor: help; flex: none; } .infobtn:hover, .infobtn[aria-expanded=true] { color: var(--accent, #2563eb); border-color: var(--accent, #2563eb); }
+.infotip { position: absolute; z-index: 5; left: 10px; right: 10px; top: 42px; padding: 10px 12px; border-radius: 8px; background: var(--panel); color: var(--text, inherit); border: 1px solid var(--field-bd); box-shadow: 0 8px 22px rgba(0,0,0,.35); font-size: 12.5px; line-height: 1.45; pointer-events: none; }
+
+/* all pop-up windows: the same soft blue-violet title bar as the chart window, with the – ☐ × controls */
+:root { --winbar: linear-gradient(100deg, color-mix(in srgb, var(--blue) 30%, var(--panel)) 0%, color-mix(in srgb, var(--blue) 12%, var(--panel)) 55%, color-mix(in srgb, #7c4dff 14%, var(--panel)) 100%); --winbar-line: color-mix(in srgb, var(--blue) 40%, var(--line)); }
+.cmpbox { padding-top: 0; } .fltbox { padding-top: 0; } .buycheck { padding-top: 0; }
+.cmphead, .bchead, .modalbox:not(.chartpop) .modalhead { background: var(--winbar); border-bottom: 1px solid var(--winbar-line); }
+.cmpbox .cmphead { margin: 0 -16px; padding: 9px 16px; border-radius: 11px 11px 0 0; }
+.fltbox .cmphead { margin: 0 -12px 6px; padding: 8px 12px; border-radius: 11px 11px 0 0; }
+.buycheck .bchead { margin: 0 -16px 8px; padding: 9px 16px; border-radius: 11px 11px 0 0; }
+.modalbox:not(.chartpop) { padding-top: 0; } .modalbox:not(.chartpop) .modalhead { margin: 0 -14px 8px; padding: 9px 14px; border-radius: 11px 11px 0 0; }
+.optpop-head { background: var(--winbar); border-bottom-color: var(--winbar-line); }
+.indpicker { padding-top: 0; } .indpicker .indpophead { margin: 0 -12px 8px; padding: 8px 12px; background: var(--winbar); border-bottom: 1px solid var(--winbar-line); border-radius: 9px 9px 0 0; }
+.cmphead .iconbtn, .bchead .iconbtn, .modalbox:not(.chartpop) .modalhead .iconbtn { border-radius: 8px; background: color-mix(in srgb, var(--text) 8%, transparent); border: 1px solid transparent; min-width: 30px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+.cmphead .iconbtn:hover, .bchead .iconbtn:hover, .optpop-head .iconbtn:hover, .modalbox:not(.chartpop) .modalhead .iconbtn:hover { background: color-mix(in srgb, var(--blue) 30%, transparent); }
+.cmphead .iconbtn[title^="Close"]:hover, .bchead .iconbtn[title^="Close"]:hover, .optpop-head .iconbtn[title^="Close"]:hover, .modalbox .modalhead .iconbtn[title^="Close"]:hover { background: #e5484d; color: #fff; }
+/* maximise / minimise for the compare, filter and option-chain windows */
+.cmpbox.max, .fltbox.max { resize: none; border-radius: 0; max-width: none; max-height: none; } .cmpbox.max .cmphead, .fltbox.max .cmphead { border-radius: 0; }
+.cmpbox.min, .fltbox.min { resize: none; min-height: 0; min-width: 0; overflow: hidden; } .cmpbox.min > :not(.cmphead), .fltbox.min > :not(.cmphead) { display: none; }
+.cmpbox.min .cmphead, .fltbox.min .cmphead { border-bottom: 0; border-radius: 11px; } .cmpbox.min .cmphead span, .fltbox.min .cmphead span { display: none; }
+.optpop.max { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; max-width: none; max-height: none; resize: none; border-radius: 0; }
+.cmphead .winbtn, .optpop-head .winbtn { min-width: 28px; font-size: 15px; }
+@media (max-width: 760px) { .cmphead .winbtn, .optpop-head .winbtn { display: none; } }
+.cmpbox.min, .fltbox.min { padding-bottom: 0; }
+
+/* ---------- light theme: an easy-on-the-eyes cool gradient (teal and blue from the logo) that drifts slowly ---------- */
+:root:not([data-theme='dark']) body { background: transparent; }
+:root:not([data-theme='dark']) body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1;
+  background: linear-gradient(125deg, #c6ebe2 0%, #c9def2 28%, #d9d3f1 52%, #c4ebe6 76%, #cfe4f4 100%);
+  background-size: 320% 320%; animation: lightdrift 36s ease-in-out infinite;
+}
+@keyframes lightdrift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+/* the big panels are slightly see-through, so the gradient shows through them; popups stay solid. No backdrop-filter here: it would make these panels the frame of every fixed-position popup inside them */
+:root:not([data-theme='dark']) .topbar, :root:not([data-theme='dark']) .watchpanel, :root:not([data-theme='dark']) .center, :root:not([data-theme='dark']) .rail {
+  background: rgba(244, 249, 251, .78); border-color: rgba(255, 255, 255, .6);
+  box-shadow: 0 2px 14px rgba(30, 70, 110, .08);
+}
+:root:not([data-theme='dark']) .topbar { border-bottom-color: rgba(120, 160, 190, .25); }
+@media (prefers-reduced-motion: reduce) { :root:not([data-theme='dark']) body::before { animation: none; } }
+
+/* Home: compact tiles and one set of sizes - page title 16, section heading 13.5, tile name 12.5, price 16, change 11.5, caption 10.5 */
+.homepage h2 { font-size: 16px; margin-bottom: 0; }
+.homepage h3 { font-size: 13.5px; margin: 10px 0 2px; font-weight: 600; } .homepage h3 .muted { font-size: 11.5px; font-weight: 400; }
+.homegroup { margin-bottom: 4px; }
+.homecards { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; margin-top: 4px; }
+.homecard { padding: 8px 11px; border-radius: 10px; gap: 1px; }
+.hcname { font-size: 12.5px; } .hcprice { font-size: 16px; line-height: 1.25; } .hcchg { font-size: 11.5px; } .hcunit { font-size: 10.5px; }
+.hcinr { margin-top: 3px; padding-top: 3px; font-size: 12.5px; } .hcinr small { font-size: 10.5px; }
+.homepage .hcnew { font-size: 10.5px; }
+.homepage .curswitch button, .homepage .clearrec { font-size: 11px; }
