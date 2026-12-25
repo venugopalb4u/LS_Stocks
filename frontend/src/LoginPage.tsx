@@ -1,7 +1,9 @@
 import Brand from './Brand'
-import { useState } from 'react'
+import { Backdrop, InfoPanel, SlidesPanel, Tape } from './AuthSlides'
+import { useEffect, useState } from 'react'
 import { LegalFooter } from './LegalPages'
 import ForgotPassword from './ForgotPassword'
+import { greetOnce, playWelcome, setSoundMuted, soundMuted } from './welcomeSound'
 import { profileErrors, signIn, signUp, type AuthStatus, type ProfileInput } from './auth'
 
 type Errs = { user?: string; pw?: string; again?: string; code?: string; form?: string } & Partial<Record<keyof ProfileInput, string>>
@@ -18,7 +20,11 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
   const [errs, setErrs] = useState<Errs>({})
   const [busy, setBusy] = useState(false)
   const [forgot, setForgot] = useState(false)
+  const [showPw, setShowPw] = useState(false)
   const up = mode === 'up'
+  const [muted, setMuted] = useState(soundMuted)
+  useEffect(() => greetOnce(), [])
+  const toggleSound = () => { const m = !muted; setMuted(m); setSoundMuted(m); if (!m) playWelcome(); else window.speechSynthesis?.cancel() }
 
   function switchTo(m: 'in' | 'up') { setMode(m); setErrs({}); setPw(''); setAgain('') }
 
@@ -44,9 +50,14 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
   if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />
 
   return (
-    <form className="serversetup" onSubmit={submit} noValidate>
+    <div className="authshell">
+    <Backdrop />
+    <button type="button" className="soundbtn" onClick={toggleSound} aria-pressed={!muted} title={muted ? 'Turn the welcome sound on' : 'Turn the welcome sound off'} aria-label={muted ? 'Turn the welcome sound on' : 'Turn the welcome sound off'}>{muted ? '🔇' : '🔊'}</button>
+    <SlidesPanel />
+    <form className="serversetup authform" onSubmit={submit} noValidate>
       <div className="logo"><Brand /> Stocks</div>
       <h2>{up ? (status.has_users ? 'Create an account' : 'Create your account') : 'Sign in'}</h2>
+      <p className="auth-sub">{up ? 'Learn to read the market with charts, signals and levels drawn for you.' : 'Welcome back. Sign in to see your watchlist, charts and signals.'}</p>
       {up && !status.has_users && <p className="muted">No account exists yet. The first one you create here becomes the owner's.</p>}
       {up && (<>
         <div className="row2">
@@ -72,8 +83,11 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
       </label>
       <label className="field">
         <span className="flabel">{up ? 'Password (8 or more characters)' : 'Password'}</span>
-        <input className={errs.pw ? 'bad' : ''} type="password" value={pw} placeholder={up ? 'At least 8 characters' : 'Your password'} autoComplete={up ? 'new-password' : 'current-password'}
-          onChange={(e) => { setPw(e.target.value); setErrs({}) }} />
+        <span className="pwwrap">
+          <input className={errs.pw ? 'bad' : ''} type={showPw ? 'text' : 'password'} value={pw} placeholder={up ? 'At least 8 characters' : 'Your password'} autoComplete={up ? 'new-password' : 'current-password'}
+            onChange={(e) => { setPw(e.target.value); setErrs({}) }} />
+          <button type="button" className="pweye" aria-label={showPw ? 'Hide the password' : 'Show the password'} aria-pressed={showPw} onClick={() => setShowPw(!showPw)}>{showPw ? 'Hide' : 'Show'}</button>
+        </span>
         {errs.pw && <span className="fielderr">{errs.pw}</span>}
       </label>
       {up && (
@@ -101,5 +115,8 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
       {up && <p className="muted hint">By creating an account you agree to the <a href="/legal/terms" target="_blank" rel="noreferrer">Terms</a> and the <a href="/legal/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>}
       <LegalFooter />
     </form>
+    <InfoPanel />
+    <Tape />
+    </div>
   )
 }

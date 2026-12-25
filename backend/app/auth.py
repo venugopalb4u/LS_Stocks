@@ -352,12 +352,23 @@ def create_user(username: str, password: str, profile: dict | None = None) -> No
     ensure_lists(username)  # its own watchlists, unless it just took over the old ones
 
 
+PASSWORD_MEMORY = 3  # a new password may not repeat the current one or the one before it
+
+
 def set_password(username: str, password: str) -> None:
     check_new_password(password)
     with Session(engine) as s:
         u = s.query(User).filter_by(username=username).first()
         if not u:
             raise ValueError("No such user")
+        from .db import kv_get, kv_set
+        try:
+            old = json.loads(kv_get(f"pwhist:{username}") or "[]")  # the two passwords before the current one
+        except ValueError:
+            old = []
+        if any(check_password(password, h) for h in [u.password_hash, *old]):
+            raise ValueError(f"Choose a password you have not used in your last {PASSWORD_MEMORY} passwords")
+        kv_set(f"pwhist:{username}", json.dumps(([u.password_hash] + old)[:PASSWORD_MEMORY - 1]))
         u.password_hash = hash_password(password)
         s.commit()
 
@@ -516,7 +527,38 @@ def forgot_reset(username: str, code: str, new_password: str, ip: str) -> dict:
         raise HTTPException(422, str(e))
     kv_set(f"reset:{name}", "null")  # a code works once
     _fails.pop(f"fsent|{name}", None)
+    _send_reset_confirmation(name)
     return {"ok": True}
+
+
+def _site_link() -> str:
+    """The public address of the website: WEB_URL, or the first https site allowed in CORS_ORIGINS."""
+    url = config.web_url.rstrip("/")
+    if "localhost" in url or "127.0.0.1" in url:
+        for o in (config.cors_origins or "").split(","):
+            if o.strip().startswith("https://"):
+                return o.strip().rstrip("/")
+    return url
+
+
+def _send_reset_confirmation(name: str) -> None:
+    """Tell the user by email that the password was changed. Never fails the reset itself."""
+    from . import alerts
+    try:
+        with Session(engine) as s:
+            u = s.query(User).filter_by(username=name).first()
+            to = u.email if u else ""
+        if not to:
+            return
+        body = ("Hello,\n\n"
+                "Your LS Stocks password was reset successfully.\n"
+                "Please sign in again with your new password:\n\n"
+                f"{_site_link()}\n\n"
+                "If you did not make this change, reply to this email or contact the owner right away.\n\n"
+                "LS Stocks · Venustechnosoft")
+        alerts.send_email(to, "Your LS Stocks password was reset", body)
+    except Exception:  # noqa: BLE001  (the password is already changed; a mail problem must not undo that)
+        pass
 
 
 # ---------- sign-up ----------

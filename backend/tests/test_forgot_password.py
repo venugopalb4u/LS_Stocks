@@ -70,6 +70,8 @@ def test_full_flow_changes_password_and_never_mails_it(client, mails):
     assert client.post("/api/auth/forgot/reset", json={"username": "ann", "code": "000000" if code != "000000" else "111111", "new_password": "brand new pw 2"}).status_code == 422
     ok = client.post("/api/auth/forgot/reset", json={"username": "ann", "code": code, "new_password": "brand new pw 2"})
     assert ok.status_code == 200
+    to2, subj2, body2 = mails[-1]  # confirmation mail with the site link, never the password
+    assert to2 == "venugopal.b@gmail.com" and "reset" in subj2 and "http" in body2 and "brand new pw 2" not in body2
     assert client.post("/api/auth/login", json={"username": "ann", "password": PW}).status_code == 401
     assert client.post("/api/auth/login", json={"username": "ann", "password": "brand new pw 2"}).status_code == 200
     # a code works once
@@ -108,3 +110,17 @@ def test_email_not_configured(client, monkeypatch):
     monkeypatch.setattr(config, "smtp_host", "")
     r = client.post("/api/auth/forgot/send", json={"username": "ann", "email": PROFILE["email"]})
     assert r.status_code == 503
+
+
+def test_new_password_cannot_repeat_the_last_three(client, mails):
+    def reset(pw):
+        client.post("/api/auth/forgot/send", json={"username": "ann", "email": PROFILE["email"]})
+        code = re.search(r"code is (\d{6})", [m for m in mails if "code" in m[1]][-1][2]).group(1)
+        return client.post("/api/auth/forgot/reset", json={"username": "ann", "code": code, "new_password": pw})
+    assert reset(PW).status_code == 422                        # the current one
+    assert reset("second pass 22").status_code == 200
+    assert reset(PW).status_code == 422                        # 2 changes ago: still among the last 3
+    assert reset("third pass 333").status_code == 200
+    assert reset(PW).status_code == 422                        # the first one is still the 3rd latest
+    assert reset("fourth pass 4444").status_code == 200        # PW is now 4 back, so it may be used again
+    assert reset(PW).status_code == 200

@@ -1210,3 +1210,165 @@ button.tile:hover { filter: brightness(1.12); }
   .rail button { padding-left: 5px; padding-right: 5px; text-align: center; }
   .rail .rl { white-space: normal; overflow-wrap: normal; word-break: normal; }
 }
+
+/* ---------- Sign-in page: slides on the left, the form in the middle, getting-started on the right ---------- */
+.authshell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px) minmax(0, 1fr); align-items: stretch; gap: 0; background: var(--bg); }
+.authshell .authform { min-height: 0; justify-content: center; }
+.auth-slides, .auth-info { display: flex; flex-direction: column; justify-content: center; padding: 28px clamp(16px, 3vw, 48px); box-sizing: border-box; min-width: 0; }
+.auth-slides { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--blue) 18%, var(--bg)) 0%, transparent 70%); align-items: center; }
+.auth-info { background: radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, #26a69a 16%, var(--bg)) 0%, transparent 70%); }
+.auth-kicker { margin: 0 0 12px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.auth-slide { width: min(380px, 100%); animation: auth-in .55s cubic-bezier(.2, .8, .2, 1) both; }
+.auth-art { background: color-mix(in srgb, var(--panel) 80%, transparent); border: 1px solid var(--line); border-radius: 16px; padding: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
+.auth-art svg { display: block; width: 100%; height: auto; }
+.auth-tip { margin-top: 14px; min-height: 0; animation: none; }
+.auth-dots { margin-top: 16px; width: min(380px, 100%); }
+.auth-dots button { min-height: 0 !important; padding: 0; border: 0; cursor: pointer; width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: all .3s; }
+.auth-dots button.on { background: var(--blue); width: 20px; border-radius: 4px; }
+.auth-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; max-width: 380px; }
+.auth-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.auth-steps b { font-size: 15px; } .auth-steps p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.auth-num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff; background: linear-gradient(135deg, var(--blue), #26a69a); }
+.auth-facts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; max-width: 380px; }
+.auth-facts li::before { content: '✓'; color: #26a69a; font-weight: 800; margin-right: 8px; }
+.auth-note { margin: 18px 0 0; font-size: 12.5px; color: var(--muted); max-width: 380px; line-height: 1.5; }
+@keyframes auth-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .auth-slide { animation: none; } }
+/* medium screens: the form and the slideshow side by side, the steps below are hidden */
+@media (max-width: 1100px) {
+  .authshell { grid-template-columns: minmax(0, 1fr) minmax(0, 480px); }
+  .auth-info { display: none; }
+}
+/* phones: the form first, the slideshow under it */
+@media (max-width: 760px) {
+  .authshell { display: flex; flex-direction: column; }
+  .authshell .authform { order: 1; min-height: 0; }
+  .auth-slides { order: 2; padding: 8px 16px 28px; }
+  .auth-slide, .auth-dots { width: 100%; }
+}
+.authshell .authform { min-width: 0; width: 100%; box-sizing: border-box; padding-left: 24px; padding-right: 24px; } .authshell .authform .row2 { min-width: 0; } .authshell .authform .row2 > * { min-width: 0; }
+
+/* ---------- Sign-in page, modern look ---------- */
+.authshell { position: relative; overflow: hidden; isolation: isolate; }
+.authshell::before, .authshell::after { content: ''; position: absolute; z-index: -1; border-radius: 50%; filter: blur(70px); opacity: .55; pointer-events: none; animation: auth-float 14s ease-in-out infinite alternate; }
+.authshell::before { width: 420px; height: 420px; left: -120px; top: -100px; background: color-mix(in srgb, var(--blue) 45%, transparent); }
+.authshell::after { width: 380px; height: 380px; right: -100px; bottom: -120px; background: color-mix(in srgb, #26a69a 45%, transparent); animation-delay: -6s; }
+@keyframes auth-float { from { transform: translate(0, 0) scale(1); } to { transform: translate(40px, 30px) scale(1.12); } }
+.auth-slides, .auth-info { background: none; }
+
+.authshell .authform {
+  align-self: center; justify-self: center; width: min(460px, calc(100% - 24px)); min-height: 0; margin: 24px 0; padding: 32px 30px 24px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 22px; gap: 14px;
+  box-shadow: 0 24px 60px -18px rgba(20, 40, 90, .35), 0 2px 0 rgba(255, 255, 255, .5) inset; position: relative; overflow: hidden;
+}
+.authshell .authform::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: linear-gradient(90deg, var(--blue), #26a69a, #b8e24c); }
+.authshell .authform .logo { font-size: 22px; }
+.authshell .authform h2 { font-size: 28px; letter-spacing: -.3px; margin: 2px 0 0; }
+.auth-sub { margin: -6px 0 4px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.authshell .authform .flabel { font-size: 12.5px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.authshell .authform input { border-radius: 12px; padding: 13px 14px; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.authshell .authform input:focus { transform: translateY(-1px); }
+.authshell .authform .primary { border: 0; color: #fff; font-weight: 700; letter-spacing: .2px; background: linear-gradient(120deg, var(--blue) 0%, #3b82f6 50%, #26a69a 100%); background-size: 160% 100%; box-shadow: 0 10px 22px -8px color-mix(in srgb, var(--blue) 70%, transparent); transition: background-position .4s, transform .15s, box-shadow .2s; cursor: pointer; }
+.authshell .authform .primary:hover:not(:disabled) { background-position: 100% 0; transform: translateY(-1px); box-shadow: 0 14px 26px -8px color-mix(in srgb, var(--blue) 75%, transparent); }
+.authshell .authform .primary:active:not(:disabled) { transform: translateY(0); }
+.authshell .authform .linkbtn { min-height: 40px; font-size: 14.5px; font-weight: 600; border-radius: 10px; }
+.authshell .authform .linkbtn:hover { background: color-mix(in srgb, var(--blue) 10%, transparent); text-decoration: none; }
+
+.auth-art { background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(10px); border-radius: 20px; box-shadow: 0 22px 50px -20px rgba(20, 40, 90, .4); }
+.auth-tip { border-radius: 16px !important; backdrop-filter: blur(10px); background: color-mix(in srgb, var(--panel) 85%, transparent) !important; }
+.auth-kicker { display: inline-flex; align-items: center; gap: 8px; }
+.auth-kicker::before { content: ''; width: 18px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--blue), #26a69a); }
+.auth-steps li { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); transition: transform .2s, box-shadow .2s; }
+.auth-steps li:hover { transform: translateX(3px); box-shadow: 0 8px 22px -12px rgba(20, 40, 90, .4); }
+.auth-facts li { padding: 2px 0; }
+@media (prefers-reduced-motion: reduce) { .authshell::before, .authshell::after { animation: none; } }
+@media (max-width: 760px) {
+  .authshell .authform { width: calc(100% - 24px); margin: 14px 0 6px; padding: 26px 20px 18px; border-radius: 20px; }
+  .authshell .authform h2 { font-size: 25px; }
+  .auth-slides { padding: 10px 14px 28px; }
+}
+
+/* ---------- Sign-in page: motion and polish ---------- */
+.authshell { background: radial-gradient(1200px 700px at 12% -10%, color-mix(in srgb, var(--blue) 14%, var(--bg)), transparent 60%), radial-gradient(900px 600px at 100% 110%, color-mix(in srgb, #26a69a 16%, var(--bg)), transparent 60%), var(--bg); }
+/* a faint grid, like chart paper */
+.authshell::marker { content: none; }
+.auth-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background-image: linear-gradient(color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 80%); }
+.auth-bgsvg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 62%; opacity: .22; }
+.auth-bgline { stroke-dasharray: 260; stroke-dashoffset: 260; animation: auth-line 9s ease-in-out infinite; }
+.auth-bgbar { transform-box: fill-box; transform-origin: bottom; animation: auth-bar 9s ease-in-out infinite both; }
+@keyframes auth-line { 0% { stroke-dashoffset: 260; } 45%, 80% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -260; } }
+@keyframes auth-bar { 0%, 5% { transform: scaleY(.05); opacity: 0; } 30%, 80% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(.05); opacity: 0; } }
+
+/* entrance: each part arrives in turn */
+.authshell .auth-slides { animation: auth-from-left .8s cubic-bezier(.2, .8, .2, 1) .1s both; }
+.authshell .authform { animation: auth-pop .7s cubic-bezier(.2, .9, .3, 1.1) both; }
+.authshell .auth-info { animation: auth-from-right .8s cubic-bezier(.2, .8, .2, 1) .2s both; }
+.auth-steps li { animation: auth-rise .6s cubic-bezier(.2, .8, .2, 1) both; }
+.auth-steps li:nth-child(1) { animation-delay: .45s; } .auth-steps li:nth-child(2) { animation-delay: .6s; } .auth-steps li:nth-child(3) { animation-delay: .75s; }
+.auth-facts li { animation: auth-rise .5s ease both; }
+.auth-facts li:nth-child(1) { animation-delay: .9s; } .auth-facts li:nth-child(2) { animation-delay: 1s; } .auth-facts li:nth-child(3) { animation-delay: 1.1s; } .auth-facts li:nth-child(4) { animation-delay: 1.2s; } .auth-facts li:nth-child(5) { animation-delay: 1.3s; }
+.authform > * { animation: auth-rise .55s cubic-bezier(.2, .8, .2, 1) both; }
+.authform > *:nth-child(1) { animation-delay: .15s; } .authform > *:nth-child(2) { animation-delay: .22s; } .authform > *:nth-child(3) { animation-delay: .29s; } .authform > *:nth-child(4) { animation-delay: .36s; }
+.authform > *:nth-child(5) { animation-delay: .43s; } .authform > *:nth-child(6) { animation-delay: .5s; } .authform > *:nth-child(7) { animation-delay: .57s; } .authform > *:nth-child(n+8) { animation-delay: .64s; }
+@keyframes auth-from-left { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+@keyframes auth-from-right { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes auth-pop { from { opacity: 0; transform: translateY(24px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes auth-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* hero line over the slides */
+.auth-hero { margin: 0 0 18px; width: min(380px, 100%); font-size: clamp(24px, 2.6vw, 34px); line-height: 1.12; letter-spacing: -.5px; font-weight: 800; color: var(--text); }
+.auth-hero span { background: linear-gradient(100deg, var(--blue), #26a69a 50%, #8bc34a); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: auth-shine 6s ease-in-out infinite alternate; }
+@keyframes auth-shine { to { background-position: 100% 0; } }
+
+/* slides: art floats, candles grow, a thin bar shows when the next slide comes */
+.auth-art svg { animation: auth-float-art 6s ease-in-out infinite; }
+@keyframes auth-float-art { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+.auth-art svg rect, .auth-art svg path, .auth-art svg line { transform-box: fill-box; }
+.auth-slide .auth-art svg g > rect:first-of-type, .auth-slide .auth-art svg > g > rect { transform-origin: bottom; animation: auth-grow .7s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes auth-grow { from { opacity: 0; transform: scaleY(.2); } to { opacity: 1; transform: none; } }
+.auth-slide .auth-art svg > path:not([stroke-dasharray]) { stroke-dasharray: 400; stroke-dashoffset: 400; animation: auth-line-in 1.1s ease-out .2s forwards; }
+@keyframes auth-line-in { to { stroke-dashoffset: 0; } }
+.auth-progress { width: min(380px, 100%); height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--line) 70%, transparent); margin-top: 10px; overflow: hidden; }
+.auth-progress i { display: block; height: 100%; width: 100%; transform-origin: left; background: linear-gradient(90deg, var(--blue), #26a69a); animation: auth-fill 5.2s linear forwards; }
+.auth-progress.held i { animation-play-state: paused; }
+@keyframes auth-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* tape along the bottom */
+.auth-tape { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; overflow: hidden; display: flex; align-items: center; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); background: color-mix(in srgb, var(--panel) 55%, transparent); backdrop-filter: blur(8px); -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.auth-tapetrack { display: flex; gap: 34px; white-space: nowrap; animation: auth-tape 38s linear infinite; padding-left: 34px; }
+.auth-tapetrack span { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.auth-tapetrack span::before { content: '◆'; margin-right: 10px; color: #26a69a; font-size: 8px; vertical-align: middle; }
+@keyframes auth-tape { to { transform: translateX(-50%); } }
+.authshell { padding-bottom: 34px; box-sizing: border-box; }
+
+/* password show / hide */
+.pwwrap { position: relative; display: block; }
+.pwwrap input { width: 100%; box-sizing: border-box; padding-right: 64px; }
+.pweye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 34px !important; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--blue); font-size: 13px !important; font-weight: 700; cursor: pointer; }
+.pweye:hover { background: color-mix(in srgb, var(--blue) 12%, transparent); }
+
+/* button shimmer */
+.authshell .authform .primary { position: relative; overflow: hidden; }
+.authshell .authform .primary::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent); transform: skewX(-20deg); animation: auth-sheen 4.5s ease-in-out 1.5s infinite; }
+@keyframes auth-sheen { 0%, 60% { left: -60%; } 100% { left: 130%; } }
+
+/* shorter screens: tighten so the form is not cut off */
+@media (max-height: 820px) and (min-width: 1001px) {
+  .authshell .authform { margin: 12px 0; padding: 22px 26px 16px; gap: 10px; }
+  .authshell .authform h2 { font-size: 24px; } .auth-sub { font-size: 13.5px; }
+  .authshell .authform input { padding: 10px 12px; }
+  .auth-hero { font-size: 26px; margin-bottom: 12px; }
+}
+@media (max-width: 1100px) { .auth-bgsvg { height: 45%; } }
+@media (max-width: 760px) { .auth-hero { font-size: 24px; } .authshell { padding-bottom: 40px; } .auth-tape { height: 32px; } }
+@media (prefers-reduced-motion: reduce) {
+  .authshell *, .auth-bg * { animation: none !important; }
+  .auth-bgline { stroke-dashoffset: 0; } .auth-bgbar { transform: none; opacity: 1; }
+}
+
+/* welcome sound switch, top right of the sign-in page */
+.soundbtn { position: absolute; top: 14px; right: 16px; z-index: 5; width: 42px; height: 42px; min-height: 0 !important; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); font-size: 18px; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px -8px rgba(20, 40, 90, .4); transition: transform .2s, box-shadow .2s; display: grid; place-items: center; padding: 0; }
+.soundbtn:hover { transform: scale(1.08); }
