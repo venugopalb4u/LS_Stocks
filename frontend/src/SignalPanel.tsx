@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, type Analysis, type NewsResp, type Signal } from './api'
+import { api, type Analysis, type NewsResp, type Signal, type StockRatings } from './api'
+import { CallRow } from './RatingsPage'
 import Badge from './Badge'
 import { cls, fmt, pct } from './util'
 
@@ -41,12 +42,14 @@ function SignalCard({ title, s, long }: { title: string; s: Signal; long?: boole
 }
 
 export default function SignalPanel({ symbol, a, err }: { symbol: string; a: Analysis | null; err: string }) {
-  const [tab, setTab] = useState<'signals' | 'news' | 'events' | 'sector'>('signals')
+  const [tab, setTab] = useState<'signals' | 'ratings' | 'news' | 'events' | 'sector'>('signals')
+  const [rt, setRt] = useState<StockRatings | null>(null)
   const [news, setNews] = useState<NewsResp | null>(null)
 
   useEffect(() => {
-    setNews(null)
+    setNews(null); setRt(null)
     let off = false
+    api.stockRatings(symbol).then((x) => !off && setRt(x)).catch(() => {})
     api.news(symbol).then((x) => !off && setNews(x)).catch(() => {})
     return () => { off = true }
   }, [symbol])
@@ -54,7 +57,7 @@ export default function SignalPanel({ symbol, a, err }: { symbol: string; a: Ana
   return (
     <div className="panel">
       <div className="seg tabs">
-        {(['signals', 'news', 'events', 'sector'] as const).filter((t) => t !== 'sector' || a?.sector).map((t) => (
+        {(['signals', 'ratings', 'news', 'events', 'sector'] as const).filter((t) => t !== 'sector' || a?.sector).map((t) => (
           <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>
         ))}
       </div>
@@ -64,6 +67,23 @@ export default function SignalPanel({ symbol, a, err }: { symbol: string; a: Ana
         <div className="cards">
           <SignalCard title="Swing" s={a.swing} />
           <SignalCard title="Long-term" s={a.long_term} long />
+        </div>
+      )}
+      {tab === 'ratings' && (
+        <div className="pad">
+          {!rt && <div className="muted">Reading brokerage calls from the news…</div>}
+          {rt && rt.items.length === 0 && <div className="muted">No brokerage rating found in the recent headlines for this stock.</div>}
+          {rt && rt.items.length > 0 && (
+            <>
+              <div className="ratesum">
+                <span className="rtag buy">Buy {rt.counts.Buy}</span><span className="rtag hold">Hold {rt.counts.Hold}</span><span className="rtag sell">Sell {rt.counts.Sell}</span>
+                {rt.avg_target && <span className="muted">Average target <b>₹{rt.avg_target.toLocaleString('en-IN')}</b></span>}
+                {rt.avg_upside !== null && <span className="muted">Average upside <b className={rt.avg_upside >= 0 ? 'up' : 'down'}>{rt.avg_upside >= 0 ? '+' : ''}{rt.avg_upside}%</b></span>}
+              </div>
+              <ul className="calls">{rt.items.map((c) => <CallRow key={c.link + c.broker} c={c} showStock={false} />)}</ul>
+              <div className="muted callsrc">Read from recent news headlines; a guide, not advice.</div>
+            </>
+          )}
         </div>
       )}
       {tab === 'news' && (

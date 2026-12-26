@@ -233,7 +233,7 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
             return (
               <button key={r.symbol + r.side} className="homecard" onClick={() => { setAddErr(''); setViewing(r.symbol) }} title={r.clients.join(', ') + (r.n_clients > r.clients.length ? ' …' : '')}>
                 <span className="hcname">{short(r.symbol)}{inWl.has(r.symbol) ? <span className="hcin"> ✓</span> : <span className="hcnew"> + add</span>}</span>
-                <b className="hcprice">{q?.price !== undefined ? `₹${fmt(q.price)}` : '…'}</b>
+                <b className="hcprice">{q?.ok && q.price !== undefined ? `₹${fmt(q.price)}` : q ? '—' : '…'}</b>
                 <span className="hcchg muted">{qtyTxt(r.qty)} sh @ ₹{fmt(r.price)}</span>
                 <span className={`spikex ${r.side === 'buy' ? 'up' : 'dn'}`}>{W} net {r.side === 'buy' ? 'bought' : 'sold'} ₹{r.value_cr.toLocaleString('en-IN')} Cr</span>
               </button>

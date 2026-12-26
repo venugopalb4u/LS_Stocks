@@ -278,8 +278,9 @@ def scan(extra: list[str]) -> list[dict]:
 
     def go():
         def one(sym: str):
+            # measured once per stock and kept 10 minutes, so a warm-up of the Nifty 200 also serves every user's own watchlist stocks
             try:
-                m = measure(market.fetch_history(sym, "1d"))
+                m = market._cached(("newopp1", sym), 600, lambda: measure(market.fetch_history(sym, "1d")))
             except Exception:  # noqa: BLE001 - one failing symbol must not break the page
                 return None
             if not m:

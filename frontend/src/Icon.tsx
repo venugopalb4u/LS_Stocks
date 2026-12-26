@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   portfolio: 'M4 8h16v12H4zM9 8V5h6v3M4 13h16',
   plus: 'M12 5v14M5 12h14',
   spike: 'M4 20V11M9 20V4M14 20v-9M19 20V7',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9z',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   shrink: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
   split: 'M4 5h16v14H4zM12 5v14',

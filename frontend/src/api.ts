@@ -97,6 +97,8 @@ export const api = {
   chartEvents: (s: string) => req<ChartEvents>(`/api/stocks/${encodeURIComponent(s)}/chart-events`),
   quotes: (symbols: string[]) => req<{ quotes: Quote[] }>(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`),
   analysis: (s: string) => req<Analysis>(`/api/stocks/${encodeURIComponent(s)}/signals`),
+  ratings: () => req<RatingsResp>('/api/ratings'),
+  stockRatings: (s: string) => req<StockRatings>(`/api/stocks/${encodeURIComponent(s)}/ratings`),
   news: (s: string) => req<NewsResp>(`/api/stocks/${encodeURIComponent(s)}/news`),
   ideas: () => req<Idea[]>('/api/ideas'),
   newOpportunities: () => req<NewOpp[]>('/api/new-opportunities'),
@@ -309,3 +311,7 @@ export interface StockHit { symbol: string; name: string; display?: string; kind
 
 export interface FiiDeal { symbol: string; name: string; side: 'buy' | 'sell'; qty: number; value_cr: number; price: number; clients: string[]; n_clients: number }
 export interface FiiDeals { days: { date: string; rows: FiiDeal[] }[] }
+
+export interface BrokerCall { broker: string; rating: 'Buy' | 'Hold' | 'Sell'; action: string | null; target: number | null; upside: number | null; symbol: string | null; name?: string | null; roundup?: boolean; also?: number; title: string; source: string; link: string; published: string }
+export interface RatingsResp { items: BrokerCall[]; brokers: string[] }
+export interface StockRatings { items: BrokerCall[]; counts: { Buy: number; Hold: number; Sell: number }; avg_target: number | null; avg_upside: number | null }

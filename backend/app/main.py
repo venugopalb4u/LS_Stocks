@@ -19,6 +19,7 @@ from .analysis import analyze
 from .portfolio import router as portfolio_router
 from .logos import router as logo_router
 from .payments import list_payments, router as pay_router
+from . import warmup
 from .config import config
 from .db import Alert, WatchItem, WatchList, WatchMember, engine, ensure_lists, init_db, user_symbols
 
@@ -28,8 +29,10 @@ async def lifespan(_: FastAPI):
     auth.seed_from_env()
     alerts_mod.attach_loop(asyncio.get_running_loop())
     task = asyncio.create_task(alerts_mod.scheduler())
+    warm = asyncio.create_task(warmup.loop())
     yield
     task.cancel()
+    warm.cancel()
 
 
 # the interactive API page cannot send a token, so it exists only when sign-in is switched off (local work)
@@ -613,6 +616,20 @@ def fii_deals(who: str = Query("fii")):
     """Large deals by foreign funds from NSE's bulk and block deal files, per day (latest first). Approximate: funds are recognised by name."""
     from . import fiideals
     return fiideals.deals(who="dii" if who == "dii" else "fii")
+
+
+@app.get("/api/ratings")
+def broker_ratings():
+    """Recent brokerage ratings (Buy / Hold / Sell with target and upside) read from news headlines."""
+    from . import ratings
+    return {"items": ratings.latest(), "brokers": [b for b, _ in ratings.BROKERS]}
+
+
+@app.get("/api/stocks/{symbol}/ratings")
+def stock_ratings(symbol: str):
+    """Brokerage calls on one stock from its recent news, with a Buy / Hold / Sell count and the average target."""
+    from . import ratings
+    return ratings.for_symbol(symbol, market.get_profile(symbol)["name"])
 
 
 @app.get("/api/new-opportunities")
