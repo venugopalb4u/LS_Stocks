@@ -102,7 +102,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
     let off = false
     const load = () => api.optionExpiries(symbol)
       .then((e) => api.optionChain(symbol, e[0]))
-      .then((d) => { const s = oiSummary(d); if (!off) { setOi(s ? oiLevels(s) : []); setOiErr(s ? '' : 'Not enough option data') } })
+      .then((d) => { const s = oiSummary(d); if (!off) { const next = s ? oiLevels(s) : []; setOi((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next)); setOiErr(s ? '' : 'Not enough option data') } })
       .catch((e) => { if (!off) setOiErr((e as Error).message) })
     load()
     const t = window.setInterval(load, 60000)

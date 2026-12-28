@@ -142,6 +142,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
   const viewRef = useRef<{ key: string; fromOff: number; toOff: number } | null>(null)
   // until you zoom or drag the chart yourself, a change of its width (phone layout settling, rotating, resizing the window) re-fits the view
   const userMoved = useRef(false)
+  const priceView = useRef<{ key: string; from: number; to: number } | null>(null) // the price range you set by dragging or zooming the price axis, kept when the chart redraws
   const rangeApplied = useRef(0)
   const buyLine = useRef<{ line: IPriceLine; qty: number; avg: number } | null>(null) // your buy line, whose label follows the live price
   const resetRef = useRef<() => void>(() => {})
@@ -606,7 +607,9 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     if (sv && sv.key === viewKey && n > 5) chart.timeScale().setVisibleLogicalRange({ from: n + sv.fromOff, to: n + sv.toOff })
     else applyDefault()
     chart.timeScale().subscribeSizeChange(() => { if (!userMoved.current) applyDefault() }) // the chart got wider or narrower before you touched it: fit the view again
-    resetRef.current = () => { viewRef.current = null; userMoved.current = false; chart.priceScale('right').applyOptions({ autoScale: true }); applyDefault() }
+    const pv = priceView.current
+    if (pv && pv.key === viewKey) { try { chart.priceScale('right').applyOptions({ autoScale: false }); chart.priceScale('right').setVisibleRange({ from: pv.from, to: pv.to }) } catch { /* fall back to the automatic scale */ } }
+    resetRef.current = () => { viewRef.current = null; priceView.current = null; userMoved.current = false; chart.priceScale('right').applyOptions({ autoScale: true }); applyDefault() }
     chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && userMoved.current) viewRef.current = { key: viewKey, fromOff: r.from - n, toOff: r.to - n } })
     // Trend and Range follow what is on screen (debounced while dragging or zooming)
     const vr0 = chart.timeScale().getVisibleLogicalRange()
@@ -729,6 +732,27 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     el.addEventListener('pointerdown', moved); el.addEventListener('wheel', moved, { passive: true })
     return () => { el.removeEventListener('pointerdown', moved); el.removeEventListener('wheel', moved) }
   }, [])
+
+  // Remember the price scale when you change it by hand (drag or wheel on the price axis, or a double click that puts it back to automatic),
+  // so the redraws that follow fresh data keep your zoom instead of snapping back
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const key = `${data.symbol}|${data.interval}`
+    let tm = 0
+    const save = () => {
+      window.clearTimeout(tm)
+      tm = window.setTimeout(() => {
+        const ps = chartRef.current?.priceScale('right')
+        if (!ps) return
+        if (ps.options().autoScale) { priceView.current = null; return }
+        const r = ps.getVisibleRange()
+        if (r) priceView.current = { key, from: r.from, to: r.to }
+      }, 80)
+    }
+    el.addEventListener('pointerup', save); el.addEventListener('wheel', save, { passive: true }); el.addEventListener('dblclick', save)
+    return () => { window.clearTimeout(tm); el.removeEventListener('pointerup', save); el.removeEventListener('wheel', save); el.removeEventListener('dblclick', save) }
+  }, [data.symbol, data.interval])
 
   // drawings are remembered per stock
   useEffect(() => {
