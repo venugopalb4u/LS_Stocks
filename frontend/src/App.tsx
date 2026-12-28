@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import StockLogo from './StockLogo'
 import { api, type Analysis, type Candles, type OppRow, type Quote, type StockHit, type WatchItem, type WatchList } from './api'
 import AlertsPage from './AlertsPage'
+import PriceAlertButton from './PriceAlertButton'
 import Badge from './Badge'
 import BacktestPage from './BacktestPage'
 import BrokerMenu from './BrokerMenu'
@@ -474,6 +475,7 @@ export default function App() {
                         <Icon name="split" size={15} /><span className="tbl">{split ? 'Single chart' : 'Split chart'}</span>
                       </button>
                     )}
+                    <PriceAlertButton symbol={selected} />
                     <button className="tbtn" onClick={toggleHead} aria-pressed={headOpen} title={headOpen ? 'Hide the price and signal band (more room for the chart)' : 'Show the price and signal band'}>
                       <Icon name={headOpen ? 'chevup' : 'chevdown'} size={15} />
                     </button>

@@ -68,6 +68,17 @@ def _parse(text: str, kind: str) -> list[dict]:
     return out
 
 
+def _dates(text: str) -> set[str]:
+    """Every trading day named in a deal file, whether or not a recognised fund traded that day."""
+    out = set()
+    for r in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
+        try:
+            out.add(dt.datetime.strptime((r.get("Date") or "").strip(), "%d-%b-%Y").date().isoformat())
+        except ValueError:
+            continue
+    return out
+
+
 def _load() -> dict[str, list[dict]]:
     try:
         saved = json.loads(kv_get(KV) or "{}")
@@ -80,10 +91,11 @@ def _load() -> dict[str, list[dict]]:
             if r.status_code != 200:
                 continue
             rows = _parse(r.text, kind)
+            seen = _dates(r.text)
         except Exception:  # noqa: BLE001
             continue
         got = True
-        by_day: dict[str, list[dict]] = {}
+        by_day: dict[str, list[dict]] = {d: [] for d in seen}  # a day with deals but no fund we recognise still counts as a day
         for x in rows:
             by_day.setdefault(x["date"], []).append(x)
         for d, xs in by_day.items():  # replace this kind's rows for that day, keep the other kind's

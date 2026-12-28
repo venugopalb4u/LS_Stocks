@@ -5,6 +5,7 @@ import { mine } from './auth'
 import StockWheel from './StockWheel'
 import { pushRecent } from './recent'
 import ChartPane from './ChartPane'
+import PriceAlertButton from './PriceAlertButton'
 import type { Theme } from './theme'
 import { useDrag } from './useDrag'
 import { short } from './util'
@@ -87,6 +88,7 @@ export default function ChartPopup({ symbol: first, header, actions, levels, sta
           )}
           {same && header}
           <div className="grow" />
+          <PriceAlertButton symbol={symbol} className="iconbtn sm" />
           {same && actions}
           <button className="iconbtn sm winbtn" title={mode === 'min' ? 'Restore' : 'Minimise to a title bar'} onClick={() => setMode(mode === 'min' ? 'normal' : 'min')}>{mode === 'min' ? '❐' : '–'}</button>
           <button className="iconbtn sm winbtn" title={mode === 'max' ? 'Restore the size' : 'Maximise to the full screen'} onClick={() => setMode(mode === 'max' ? 'normal' : 'max')}>{mode === 'max' ? '❐' : '☐'}</button>

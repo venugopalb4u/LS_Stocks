@@ -675,6 +675,52 @@ def list_alerts(request: Request, limit: int = 100):
         return {"unread": unread, "items": [alerts_mod.to_dict(a) for a in rows]}
 
 
+class PriceAlertBody(BaseModel):
+    symbol: str
+    price: float
+    tol: float = 0
+    note: str = ""
+    side: str = ""  # "hh" / "hl": tied to a swing level, see pricealerts.py
+    pct: float = 0
+    ref: float = 0
+    ref_date: str = ""
+    follow: bool = False
+    mult: float = 2.5
+    tol_auto: bool = False
+
+
+@app.get("/api/price-alerts")
+async def price_alerts_list(request: Request):
+    from . import pricealerts
+    user = _me(request)
+    items = await asyncio.get_running_loop().run_in_executor(None, pricealerts.check, user)
+    return pricealerts.public(items)
+
+
+@app.post("/api/price-alerts")
+def price_alerts_add(body: PriceAlertBody, request: Request):
+    from . import pricealerts
+    try:
+        item = pricealerts.add(_me(request), **body.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return item
+
+
+@app.delete("/api/price-alerts/{item_id}", status_code=204)
+def price_alerts_delete(item_id: str, request: Request):
+    from . import pricealerts
+    if not pricealerts.remove(_me(request), item_id):
+        raise HTTPException(404, "Reminder not found")
+
+
+@app.post("/api/price-alerts/{item_id}/rearm", status_code=204)
+def price_alerts_rearm(item_id: str, request: Request):
+    from . import pricealerts
+    if not pricealerts.rearm(_me(request), item_id):
+        raise HTTPException(404, "Reminder not found")
+
+
 @app.post("/api/alerts/read", status_code=204)
 def mark_all_read(request: Request):
     with Session(engine) as db:

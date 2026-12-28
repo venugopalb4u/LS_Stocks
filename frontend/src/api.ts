@@ -111,6 +111,11 @@ export const api = {
   sectorStocks: (index: string) => req<SectorStocks>(`/api/sector-stocks?index=${encodeURIComponent(index)}`),
   alerts: () => req<{ unread: number; items: AlertItem[] }>('/api/alerts'),
   markRead: () => req<void>('/api/alerts/read', { method: 'POST' }),
+  priceAlerts: () => req<PriceAlert[]>('/api/price-alerts'),
+  addPriceAlert: (b: { symbol: string; price: number; tol: number; note: string; tol_auto?: boolean; side?: 'hh' | 'hl'; pct?: number; ref?: number; ref_date?: string; follow?: boolean; mult?: number }) =>
+    req<PriceAlert>('/api/price-alerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }),
+  deletePriceAlert: (id: string) => req<void>(`/api/price-alerts/${id}`, { method: 'DELETE' }),
+  rearmPriceAlert: (id: string) => req<void>(`/api/price-alerts/${id}/rearm`, { method: 'POST' }),
   scanNow: () => req<{ created: number }>('/api/alerts/scan', { method: 'POST' }),
   digestNow: () => req<AlertItem | null>('/api/alerts/digest', { method: 'POST' }),
   testChannel: (c: string) => req<{ result: string }>(`/api/alerts/test/${c}`, { method: 'POST' }),
@@ -232,6 +237,13 @@ export interface SectorOverview {
   sectors: { index: string; name: string; returns: Record<string, number | null>; vs_nifty: Record<string, number | null> }[]
 }
 
+
+/** A price reminder: reached ones (status 'hit') show in Home > Alerts. */
+export interface PriceAlert {
+  id: string; symbol: string; price: number; tol: number; note: string; status: 'active' | 'hit'
+  created: string; hit_at: string | null; hit_price: number | null; now: number | null; change_pct: number | null
+  side?: 'hh' | 'hl'; follow?: boolean; ref?: number; dir?: 'down' | 'up'
+}
 
 export interface AlertItem {
   id: number; created_at: string; symbol: string; kind: string; profile: string; action: string

@@ -2,7 +2,7 @@ import { access } from './auth'
 import { useState } from 'react'
 import { api, type AlertItem } from './api'
 
-const KIND: Record<string, string> = { signal: 'Signal', earnings: 'Results', digest: 'Digest', test: 'Test' }
+const KIND: Record<string, string> = { signal: 'Signal', earnings: 'Results', digest: 'Digest', test: 'Test', price: 'Price' }
 
 function Delivery({ d }: { d: Record<string, string> }) {
   const parts = Object.entries(d)

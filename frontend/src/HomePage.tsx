@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type Dispatch, type SetStateAction, type MutableRefObject } from 'react'
 import { useBackClose } from './backNav'
-import { api, type Candles, type HomeGroup, type FiiDeal, type FiiDeals, type HomeItem, type NewOpp, type Quote } from './api'
+import { api, type Candles, type HomeGroup, type FiiDeal, type FiiDeals, type HomeItem, type NewOpp, type PriceAlert, type Quote } from './api'
 import ChartPopup from './ChartPopup'
 import type { Theme } from './theme'
 import { getRecent, clearRecent } from './recent'
@@ -91,9 +91,9 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
     }
     return best ? [best] : []
   }).sort((a, b) => b.r - a.r).slice(0, 12)
-  const recRow = useRef<HTMLDivElement>(null)
-  const slide = (d: number) => { // move whole cards so the first one is never cut off
-    const r = recRow.current, c = r?.firstElementChild as HTMLElement | null
+  const recRow = useRef<HTMLDivElement>(null), alertRow = useRef<HTMLDivElement>(null)
+  const slide = (d: number, row = recRow) => { // move whole cards so the first one is never cut off
+    const r = row.current, c = r?.firstElementChild as HTMLElement | null
     if (!r || !c) return
     const step = c.offsetWidth + 8, n = Math.max(1, Math.floor(r.clientWidth / step) - 1)
     r.scrollTo({ left: Math.round(r.scrollLeft / step + d * n) * step, behavior: 'smooth' })
@@ -119,6 +119,16 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
     const t = window.setInterval(load, 20000)
     return () => { off = true; window.clearInterval(t) }
   }, [])
+  // price reminders: the ones that reached their price first, then the ones still waiting
+  const [palerts, setPalerts] = useState<PriceAlert[]>([])
+  useEffect(() => {
+    if (mode !== 'home') return
+    let off = false
+    const load = () => api.priceAlerts().then((r) => { if (!off) setPalerts(r) }).catch(() => {})
+    load()
+    const t = window.setInterval(load, 10000)
+    return () => { off = true; window.clearInterval(t) }
+  }, [])
   const fiiD = useDeals('fii', mode === 'spikes', recQ, setRecQ), diiD = useDeals('dii', mode === 'spikes', recQ, setRecQ)
   const recItem = (sym: string): HomeItem => {
     const q = recQ[sym], us = isUs(sym)
@@ -142,7 +152,7 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
 
   // a commodity in US dollars is the dollar future from Yahoo; everything else is shown as it is
   const show = (i: HomeItem): HomeItem => (usd && i.usd ? { ...i, ...i.usd, cur: '$', inr: null, contract: '', source: 'Yahoo, ~10 min delayed', ok: i.usd.ok } : i)
-  const shown = groups?.flatMap((g) => g.items).map(show).find((i) => i.symbol === viewing) ?? (recent.includes(viewing) ? recItem(viewing) : spikeItem(viewing) ?? (fiiD.fiiRows.some((r) => r.symbol === viewing) || diiD.fiiRows.some((r) => r.symbol === viewing) ? recItem(viewing) : undefined))
+  const shown = groups?.flatMap((g) => g.items).map(show).find((i) => i.symbol === viewing) ?? (recent.includes(viewing) || palerts.some((a) => a.symbol === viewing) ? recItem(viewing) : spikeItem(viewing) ?? (fiiD.fiiRows.some((r) => r.symbol === viewing) || diiD.fiiRows.some((r) => r.symbol === viewing) ? recItem(viewing) : undefined))
 
   async function add(i: HomeItem) {
     setBusy(true); setAddErr('')
@@ -154,6 +164,32 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
       await onAdded()
     } catch (ex) { setAddErr((ex as Error).message) } finally { setBusy(false) }
   }
+
+  const alertsSection = palerts.length > 0 && (
+    <section className="homegroup">
+      <h3>Alerts<span className="muted"> · stocks that reached your reminder price{palerts.some((a) => a.status === 'hit') ? '' : ' (none yet, waiting)'}</span></h3>
+      <div className="recwrap">
+        <button className="recarrow l" aria-label="Scroll left" title="Scroll left" onClick={() => slide(-1, alertRow)}><i>‹</i></button>
+        <div className="homecards hscroll" ref={alertRow}>
+          {palerts.map((a) => {
+            const hit = a.status === 'hit', cur = isUs(a.symbol) ? '$' : '₹', px = a.now ?? a.hit_price
+            const away = a.now ? ((a.now - a.price) / a.price) * 100 : null
+            return (
+              <div key={a.id} role="button" tabIndex={0} className={`homecard alertcard ${hit ? '' : 'wait'}`} title={`Open the ${short(a.symbol)} chart${a.note ? ` · ${a.note}` : ''}`}
+                onClick={() => { setAddErr(''); setViewing(a.symbol) }} onKeyDown={(e) => e.key === 'Enter' && setViewing(a.symbol)}>
+                <button className="hcdel" title={hit ? 'Dismiss this alert' : 'Delete this reminder'} aria-label="Delete" onClick={(e) => { e.stopPropagation(); setPalerts((c) => c.filter((x) => x.id !== a.id)); api.deletePriceAlert(a.id).catch(() => {}) }}>×</button>
+                <span className="hcname">{short(a.symbol)}{inWl.has(a.symbol) ? <span className="hcin"> ✓</span> : <span className="hcnew"> + add</span>}</span>
+                <b className="hcprice">{px != null ? `${cur}${fmt(px)}` : '—'}</b>
+                <span className="alerttag">{hit ? '🔔 Reached' : 'Waiting'} · {cur}{fmt(a.price)}{a.tol ? ` ± ${fmt(a.tol)}` : ''}</span>
+                <span className="muted hcunit">{hit ? (a.note || 'Time to look at this stock') : `${away == null ? 'No price now' : `${Math.abs(away).toFixed(1)}% ${away >= 0 ? 'above' : 'below'}`}${a.note ? ` · ${a.note}` : ''}`}</span>
+              </div>
+            )
+          })}
+        </div>
+        <button className="recarrow r" aria-label="Scroll right" title="Scroll right" onClick={() => slide(1, alertRow)}><i>›</i></button>
+      </div>
+    </section>
+  )
 
   const recentSection = recent.length > 0 && (
         <section className="homegroup">
@@ -280,10 +316,10 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
             ))}
           </div>
         </section>
-        {g.id === 'currencies' && recentSection}
+        {g.id === 'currencies' && <>{alertsSection}{recentSection}</>}
         </Fragment>
       ))}
-      {mode === 'home' && (!groups || !groups.some((g) => g.id === 'currencies')) && recentSection}
+      {mode === 'home' && (!groups || !groups.some((g) => g.id === 'currencies')) && <>{alertsSection}{recentSection}</>}
       {mode === 'spikes' && <>{spikeSection}{dealsSection('fii', fiiD)}{dealsSection('dii', diiD)}</>}
       {allOpen && (
         <div className="modalback" onClick={() => setAllOpen(false)}>

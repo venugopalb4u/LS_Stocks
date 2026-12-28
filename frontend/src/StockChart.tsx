@@ -93,6 +93,10 @@ function buyTitle(qty: number, avg: number, price: number) {
 const TREND_AHEAD = 100
 
 const LIVE_STEP: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '2h': 7200, '4h': 14400 }
+/** When a new candle may start by the clock: [first, last] second of the Indian day the market trades (null: let the data feed decide). */
+const sessionOf = (symbol: string): [number, number] | null =>
+  symbol.startsWith('MCX:') ? [32400, 86040] : symbol.endsWith('=F') || symbol.endsWith('=X') || symbol === 'DX-Y.NYB' ? [0, 86400] : /^[A-Z0-9]{1,6}(-[A-Z0-9]{1,2})?$/.test(symbol) ? null : [33300, 55800]
+const clockText = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` }
 
 export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, events, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme, range, oi }: Props) {
   const [pop, setPop] = useState<OpenPop | null>(null)
@@ -695,24 +699,52 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     }
   }, [data, buys, events, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme, range, oi])
 
-  // live tick: move the last bar's close/high/low
+  // live tick: move the last bar's close/high/low; and, every second, start a new candle when the clock passes the end of the
+  // last one (even if the price has not moved) and run the countdown to the next candle under the price label
+  const liveRef = useRef(live)
+  liveRef.current = live
+  const clockRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    let bar = lastBar.current
-    const s = mainRef.current
-    if (!live?.ok || live.price === undefined || !bar || !s) return
-    // a new candle starts on the clock, even before the next data refresh brings it (times are IST wall-clock seconds)
-    const step = LIVE_STEP[data.interval]
-    const now = Date.now() / 1000 + 19800, day = Math.floor(now / 86400) * 86400
-    if (step && now >= bar.time + step && now - day >= 33300 && now - day < 55800 && Math.floor(bar.time / 86400) * 86400 === day) {
-      const time = day + 33300 + Math.floor((now - day - 33300) / step) * step
-      bar = lastBar.current = { time, open: live.price, high: live.price, low: live.price, close: live.price }
+    const apply = (price: number | undefined, ok: boolean | undefined) => {
+      let bar = lastBar.current
+      const s = mainRef.current
+      if (!bar || !s) return
+      const step = LIVE_STEP[data.interval], sess = sessionOf(data.symbol)
+      const now = Date.now() / 1000 + 19800, day = Math.floor(now / 86400) * 86400
+      // a new candle starts on the clock, even before the next data refresh brings it (times are IST wall-clock seconds)
+      if (ok && price !== undefined && step && sess && now >= bar.time + step && now - day >= sess[0] && now - day < sess[1] && Math.floor(bar.time / 86400) * 86400 === day) {
+        const time = day + sess[0] + Math.floor((now - day - sess[0]) / step) * step
+        bar = lastBar.current = { time, open: price, high: price, low: price, close: price }
+        if (chartType === 'candles') (s as ISeriesApi<'Candlestick'>).update({ ...bar, time: bar.time as UTCTimestamp })
+        else (s as ISeriesApi<'Line'>).update({ time: bar.time as UTCTimestamp, value: bar.close })
+      }
+      if (ok && price !== undefined) {
+        bar.close = price
+        if (buyLine.current) buyLine.current.line.applyOptions({ title: buyTitle(buyLine.current.qty, buyLine.current.avg, price) })
+        bar.high = Math.max(bar.high, price)
+        bar.low = Math.min(bar.low, price)
+        if (chartType === 'candles') (s as ISeriesApi<'Candlestick'>).update({ ...bar, time: bar.time as UTCTimestamp })
+        else (s as ISeriesApi<'Line'>).update({ time: bar.time as UTCTimestamp, value: bar.close })
+      }
     }
-    bar.close = live.price
-    if (buyLine.current) buyLine.current.line.applyOptions({ title: buyTitle(buyLine.current.qty, buyLine.current.avg, live.price) })
-    bar.high = Math.max(bar.high, live.price)
-    bar.low = Math.min(bar.low, live.price)
-    if (chartType === 'candles') (s as ISeriesApi<'Candlestick'>).update({ ...bar, time: bar.time as UTCTimestamp })
-    else (s as ISeriesApi<'Line'>).update({ time: bar.time as UTCTimestamp, value: bar.close })
+    const showClock = () => {
+      const el = clockRef.current, bar = lastBar.current, s = mainRef.current, chart = chartRef.current, step = LIVE_STEP[data.interval]
+      if (!el) return
+      const now = Date.now() / 1000 + 19800, day = Math.floor(now / 86400) * 86400, sess = sessionOf(data.symbol)
+      const open = !!bar && !!s && !!chart && !!step && !!sess && now - day >= sess[0] && now - day < sess[1] && now - bar.time < step * 3 && now >= bar.time
+      const y = open ? s!.priceToCoordinate(bar!.close) : null
+      if (!open || y === null) { el.style.display = 'none'; return }
+      const w = chart!.priceScale('right').width(), cw = box.current?.clientWidth ?? 0
+      el.style.display = 'block'
+      el.style.width = `${w}px`
+      el.style.left = `${cw - w}px`
+      el.style.top = `${y + 10}px`
+      el.textContent = clockText(Math.max(0, Math.ceil(step - ((now - bar.time) % step))))
+    }
+    apply(live?.price, live?.ok)
+    showClock()
+    const t = window.setInterval(() => { const l = liveRef.current; apply(l?.price, l?.ok); showClock() }, 1000)
+    return () => { window.clearInterval(t); if (clockRef.current) clockRef.current.style.display = 'none' }
   }, [live?.price, live?.ok, chartType, data])
 
   const zoom = (factor: number) => {
@@ -1022,6 +1054,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
         </div>
       )}
       <div ref={drawLayer} className="drawlayer" />
+      <div ref={clockRef} className="barclock" title="Time left in this candle" />
       <div ref={tools.ref} className="zoomctl" style={{ left: tools.pos.x, top: tools.pos.y }}>
         <div className="zoomgrip" {...tools.handle} title="Drag to move this toolbar">⠿</div>
         <button className={`zoomfold ${!toolsOpen && tool ? 'on' : ''}`} title={toolsOpen ? 'Collapse the drawing tools' : 'Show the drawing tools'} onClick={toggleTools}>{toolsOpen ? '▴' : '▾'}</button>

@@ -371,7 +371,10 @@ async def scheduler() -> None:
         try:
             now = datetime.now(IST)
             weekday = now.weekday() < 5
-            for user in await loop.run_in_executor(None, active_users):
+            users = await loop.run_in_executor(None, active_users)
+            from . import pricealerts
+            await loop.run_in_executor(None, pricealerts.tick, users, 55.0)  # price reminders, any hour
+            for user in users:
                 try:
                     s = await loop.run_in_executor(None, load_settings, user)
                     if (weekday and "09:00" <= now.strftime("%H:%M") <= "16:00"

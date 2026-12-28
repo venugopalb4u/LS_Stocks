@@ -108,6 +108,18 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
     const t = window.setInterval(load, 60000)
     return () => { off = true; window.clearInterval(t) }
   }, [symbol, overlays.oiLevels])
+  // a chart opened without a price feed from its parent (the popups) fetches its own live price, so its last candle moves and new candles start on time
+  const [ownQuote, setOwnQuote] = useState<Quote | undefined>()
+  useEffect(() => {
+    setOwnQuote(undefined)
+    if (quote !== undefined || !symbol) return
+    let off = false
+    const load = () => api.quotes([symbol]).then((r) => { if (!off) setOwnQuote(r.quotes[0]) }).catch(() => {})
+    load()
+    const t = window.setInterval(load, 2000)
+    return () => { off = true; window.clearInterval(t) }
+  }, [symbol, quote === undefined]) // eslint-disable-line react-hooks/exhaustive-deps
+  const liveQuote = quote ?? ownQuote
   const redrawn = useRef(0) // when the chart was last redrawn from loaded data
 
   // the period button chosen under the chart (id changes on every click, so clicking it again resets the view)
@@ -307,7 +319,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         {loading && !data && <div className="loadmid">Loading {INTERVAL_LABEL[interval]} chart…</div>}
         {data && (
           <StockChart data={data} range={range} oi={oi} chartType={chartType} overlays={overlays} pivotType={pivotType}
-            pivotRates={pivotRates} showPanes buys={buys} events={events} ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={quote} levels={showLevels ? levels : null} theme={theme} />
+            pivotRates={pivotRates} showPanes buys={buys} events={events} ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={liveQuote} levels={showLevels ? levels : null} theme={theme} />
         )}
       </div>
       <div className="rangebar" role="group" aria-label="Chart period">
