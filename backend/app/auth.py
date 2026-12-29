@@ -132,6 +132,16 @@ def is_admin(username: str) -> bool:
         return bool(u) and u.role == "admin"
 
 
+PAID_PLANS = ("1m", "3m", "6m")
+
+
+def is_subscriber(username: str) -> bool:
+    """A paying subscriber (a 1, 3 or 6 month plan that is running), or an admin. Trial and free accounts are not."""
+    with Session(engine) as s:
+        u = s.query(User).filter_by(username=username).first()
+        return bool(u) and (u.role == "admin" or (u.plan in PAID_PLANS and subscription_of(u)["active"]))
+
+
 def apply_plan(u: User, plan: str, extend: bool = False) -> None:
     """Starts a plan now, or (extend) adds its length to a plan that is still running."""
     if plan not in PLANS:

@@ -22,6 +22,7 @@ import StockWheel from './StockWheel'
 import OptionChainPopup from './OptionChainPopup'
 import OiAnalysis from './OiAnalysis'
 import IdeasPage from './IdeasPage'
+import IpoPage from './IpoPage'
 import PortfolioPage, { type BuyPrefill } from './PortfolioPage'
 import WatchTabs from './WatchTabs'
 import SplitDivider from './SplitDivider'
@@ -41,7 +42,7 @@ import { useQuotes } from './useQuotes'
 import { cls, exchangeOf, fmt, offNse, short } from './util'
 import './App.css'
 
-type View = 'home' | 'spikes' | 'ratings' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'users'
+type View = 'home' | 'spikes' | 'ratings' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'ipo' | 'users'
 type Tab = 'chart' | 'overview'
 type WfSort = 'default' | 'az' | 'za' | 'price_lo' | 'price_hi' | 'pct_hi' | 'pct_lo' | 'val_hi' | 'val_lo'
 const WF_SORTS: [WfSort, string][] = [['default', 'My order'], ['az', 'A → Z'], ['za', 'Z → A'], ['price_lo', 'Price: low to high'], ['price_hi', 'Price: high to low'], ['pct_hi', '% change: gainers first'], ['pct_lo', '% change: losers first'], ['val_hi', 'Change ₹: highest first'], ['val_lo', 'Change ₹: lowest first']]
@@ -306,6 +307,7 @@ export default function App() {
     { id: 'portfolio', icon: 'portfolio', label: 'Portfolio', on: view === 'portfolio', go: () => { setBuyFor(null); setView('portfolio') } },
     { id: 'newopp', icon: 'plus', label: 'New opportunity', on: view === 'newopp', go: () => setView('newopp') },
     { id: 'ideas', icon: 'ideas', label: 'Trade ideas', on: view === 'ideas', go: () => setView('ideas') },
+    { id: 'ipo', icon: 'ipo', label: 'IPOs', on: view === 'ipo', go: () => setView('ipo') },
     { id: 'opps', icon: 'target', label: 'Ranking', on: view === 'opps', go: () => setView('opps') },
     { id: 'ratings', icon: 'star', label: 'Ratings', on: view === 'ratings', go: () => setView('ratings') },
     { id: 'sectors', icon: 'sectors', label: 'Sectors', on: view === 'sectors', go: () => setView('sectors') },
@@ -321,8 +323,8 @@ export default function App() {
     if (!access.edu) return setCheckFor({ symbol, price })
     setBuyFor({ symbol, price, at: Date.now() }); setView('portfolio')
   }
-  const usHidden = ['spikes', 'ratings', 'options', 'portfolio', 'newopp', 'ideas', 'opps', 'sectors', 'backtest'] // Indian-market pages
-  const rail = allRail.filter((r) => !(access.edu && ['newopp', 'ideas', 'opps', 'backtest'].includes(r.id)) && !(mkt === 'us' && usHidden.includes(r.id)))
+  const usHidden = ['spikes', 'ratings', 'options', 'portfolio', 'newopp', 'ideas', 'ipo', 'opps', 'sectors', 'backtest'] // Indian-market pages
+  const rail = allRail.filter((r) => !(access.edu && ['newopp', 'ideas', 'ipo', 'opps', 'backtest'].includes(r.id)) && !(mkt === 'us' && usHidden.includes(r.id)))
 
   return (
     <div className="shell">
@@ -457,9 +459,10 @@ export default function App() {
           {view === 'home' || view === 'spikes' ? <div className="scrollarea"><HomePage key={view} mode={view} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor ? `${buyFor.symbol}:${buyFor.at ?? ''}` : ''} prefill={buyFor} onOpen={open} onCheck={buy} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'ideas' ? <div className="scrollarea"><IdeasPage onFilters={setIdeasFilters} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
+            : view === 'ipo' ? <div className="scrollarea"><IpoPage onSettings={() => setView('settings')} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'ratings' ? <div className="scrollarea"><RatingsPage lists={lists} favs={favs} onFav={toggleFav} onAdded={reload} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'opps' ? <div className="scrollarea"><Opportunities onOpen={open} /></div>
-            : view === 'sectors' ? <div className="scrollarea"><Sectors onFilters={setIdeasFilters} onOpen={open} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
+            : view === 'sectors' ? <div className="scrollarea"><Sectors onFilters={setIdeasFilters} onBuy={(symbol, price) => setCheckFor({ symbol, price })} onOpen={open} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'alerts' ? <div className="scrollarea"><AlertsPage items={alerts.items} unread={alerts.unread} markRead={alerts.markRead} reload={alerts.reload} onOpen={open} /></div>
             : view === 'backtest' ? <div className="scrollarea"><BacktestPage theme={theme} /></div>
             : view === 'newopp' ? <div className="scrollarea"><NewOpportunityPage filterHost={filterHost} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
@@ -569,7 +572,7 @@ export default function App() {
                 <span className="ico"><Icon name={r.icon} size={24} /></span><span>{r.id === 'ideas' ? 'Ideas' : r.label}</span>
               </button>
             ))}
-            <button className={moreOpen || ['home', 'spikes', 'ratings', 'us', 'newopp', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
+            <button className={moreOpen || ['home', 'spikes', 'ratings', 'us', 'newopp', 'ipo', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
               <span className="ico"><Icon name="more" size={24} />{rail.some((r) => r.badge) && <span className="redot" />}</span><span>More</span>
             </button>
           </nav>

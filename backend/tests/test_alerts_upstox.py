@@ -182,6 +182,16 @@ def test_search_ranking():
     assert search.rank(stocks, "zzz") == []
 
 
+def test_search_name_matches_are_not_crowded_out_by_symbol_matches():
+    from app import search
+    stocks = [{"symbol": f"TATA{n}", "name": f"TATA {n} LIMITED", "exch": "NSE"} for n in ("MOTORS", "STEEL", "POWER", "CHEM", "ELXSI", "COMM", "CONSUM", "INVEST", "TECH", "HOUSING", "METALIK", "CAPITAL")]
+    stocks += [{"symbol": "TCS", "name": "Tata Consultancy Services Limited", "exch": "NSE"}, {"symbol": "TTML", "name": "Tata Teleservices (Maharashtra) Limited", "exch": "NSE"}]
+    got = [s["symbol"] for s in search.rank(stocks, "tata")]  # 12 symbols start with TATA; the default is ten places
+    assert len(got) == 10 and "TCS" in got and "TTML" in got
+    assert got[0].startswith("TATA")  # a symbol match still comes first
+    assert [s["symbol"] for s in search.rank(stocks, "tata", limit=20)].count("TCS") == 1  # and nothing is listed twice
+
+
 def test_search_lists_nse_before_bse_with_the_exchange():
     from app import search
     stocks = [{"symbol": "KEI.BO", "code": "KEI", "name": "Kei Industries Ltd.", "exch": "BSE"},

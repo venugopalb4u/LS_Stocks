@@ -95,7 +95,12 @@ def rank(stocks: list[dict], q: str, limit: int = 10) -> list[dict]:
             continue
         scored.append((score, len(sym), sym, s.get("exch") == "BSE", s))
     scored.sort(key=lambda t: t[:4])  # NSE before BSE when the same code is on both
-    return [t[4] for t in scored[:limit]]
+    # Matches on the symbol come first, but they must not crowd out matches on the company name: "tata" has a dozen TATA... symbols
+    # and would never show TCS (Tata Consultancy Services) in ten places. Keep room for a few name matches.
+    by_symbol = [t for t in scored if t[0] <= 1]
+    by_name = [t for t in scored if t[0] > 1]
+    room = min(len(by_name), max(4, limit - len(by_symbol)), limit // 2) if by_name else 0
+    return [t[4] for t in by_symbol[:limit - room] + by_name[:room]]
 
 
 def rank_indexes(q: str) -> list[dict]:
@@ -138,7 +143,7 @@ def search_us(q: str, limit: int = 8) -> list[dict]:
     return out
 
 
-def search(q: str, limit: int = 10) -> list[dict]:
+def search(q: str, limit: int = 16) -> list[dict]:
     idx = rank_indexes(q)[:5]
     try:
         stocks = [{**s, "kind": "stock"} for s in rank(_load(), q, limit)]

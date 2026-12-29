@@ -1923,3 +1923,42 @@ button.tile:hover { filter: brightness(1.12); }
 .suggest .sugview { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--blue); font-size: 11.5px; font-weight: 600; cursor: pointer; min-height: 0; white-space: nowrap }
 .suggest .sugview:hover { border-color: var(--blue); background: var(--blue-soft) }
 .suggest .sugview { padding: 4px 8px; width: 30px; height: 28px; justify-content: center }
+
+/* IPO page */
+.ipopage .ipoperiod { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px }
+.ipoperiod button { border-radius: 999px; padding: 4px 13px; font-size: 13px; background: var(--panel); border: 1px solid var(--line) }
+.ipoperiod button.on { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600 }
+.ipostrip { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); font-size: 13px }
+.ipostrip em { font-style: normal; color: var(--muted); margin-right: 4px }
+.ipocard .idlevels small { display: block; font-size: 12px; font-weight: 600 }
+.ipopeer { font-size: 12.5px; color: var(--muted); border-left: 3px solid var(--amber); padding: 2px 0 2px 8px; margin: 6px 0 }
+.ipomore { text-align: center; margin: 14px 0 }
+.iposub { display: grid; gap: 3px; margin: 8px 0 }
+.iposub > div { display: grid; grid-template-columns: 44px 1fr 56px; align-items: center; gap: 8px; font-size: 12px }
+.iposub span { color: var(--muted) }
+.iposub i { display: block; height: 7px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 4px; overflow: hidden }
+.iposub b { display: block; height: 100%; border-radius: 4px }
+.iposub b.ok { background: var(--up) } .iposub b.low { background: var(--down) }
+.iposub em { font-style: normal; text-align: right; font-weight: 600 }
+.badge.ipo-open { background: var(--up); color: #fff }
+.badge.ipo-upcoming { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber) }
+.badge.ipo-closed { background: var(--panel2); color: var(--text); border: 1px solid var(--line) }
+.badge.ipo-listed { background: var(--panel2); color: var(--muted); border: 1px solid var(--line) }
+.ipocall { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin: 0 4px 2px 0; border: 1px solid currentColor }
+.ipocall.strong { color: var(--up) } .ipocall.dip { color: var(--amber) } .ipocall.below { color: var(--down) } .ipocall.steady { color: var(--muted) }
+.wfchip.ipo-strong.on { background: var(--up-soft); color: var(--up); border-color: var(--up) }
+.wfchip.ipo-dip.on { background: var(--amber-soft); color: var(--amber); border-color: var(--amber) }
+.wfchip.ipo-below.on { background: var(--down-soft); color: var(--down); border-color: var(--down) }
+.wfchip.ipo-steady.on { background: var(--panel2); border-color: var(--muted) }
+.iplock { max-width: 560px; margin: 24px 0; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); display: grid; gap: 10px }
+.iplock > b { font-size: 17px }
+.iplockbtns { display: flex; flex-wrap: wrap; gap: 8px }
+@media (max-width: 760px) {
+  .ipoperiod button { padding: 3px 10px; font-size: 12px }
+  .ipostrip { font-size: 12px; padding: 6px 8px }
+  .iposub > div { grid-template-columns: 38px 1fr 50px; font-size: 11px }
+}
+.fltbox .cmphead > b, .fltbox .cmphead > .muted { white-space: nowrap }
+.watchpanel .suggest { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+.watchpanel .suggest .suggesthead { position: sticky; top: -4px; z-index: 1; background: var(--panel) }
+.pageheadbtns { display: inline-flex; gap: 6px; flex-wrap: wrap }

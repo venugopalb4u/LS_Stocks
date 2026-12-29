@@ -9,7 +9,9 @@ export const SUB_ENDED = 'ls-sub-ended'
 export const mine = (key: string) => `${key}:${localStorage.getItem(USER) ?? ''}`
 
 /** Set from the profile before the app is shown. Education accounts get explanations only; the server refuses the rest anyway. */
-export const access = { edu: false, admin: true } // admin: may see the broker login (always true when sign-in is off)
+export const access = { edu: false, admin: true, sub: true } // admin: may see the broker login (always true when sign-in is off). sub: a paid plan or an admin (the IPO page)
+export const PAID_PLANS = ['1m', '3m', '6m']
+export const isSubscriber = (p: { role: string; subscription: { plan: string; active: boolean } }) => p.role === 'admin' || (PAID_PLANS.includes(p.subscription.plan) && p.subscription.active)
 
 export const token = {
   get: () => localStorage.getItem(KEY) ?? '',

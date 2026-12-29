@@ -1,6 +1,6 @@
 import Brand from './Brand'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AUTH_LOST, SUB_ENDED, access, authStatus, getProfile, token, type AuthStatus, type Profile } from './auth'
+import { AUTH_LOST, SUB_ENDED, access, authStatus, getProfile, isSubscriber, token, type AuthStatus, type Profile } from './auth'
 import SubscriptionEnded from './SubscriptionEnded'
 import { clearServer, isApp } from './server'
 import LoginPage from './LoginPage'
@@ -22,11 +22,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         try { st = await authStatus() } catch (e) { if (i === 8 || isApp()) throw e; await new Promise((r) => setTimeout(r, 6000)) }
       }
       if (!st) throw new Error('no answer')
-      access.edu = false; access.admin = true
+      access.edu = false; access.admin = true; access.sub = true
       if (!st.required) return setState({ kind: 'ready' })
       if (token.get()) {
         const p = await getProfile(true) // null: the token is no longer good
-        if (p) { access.edu = p.mode === 'education'; access.admin = p.role === 'admin' }
+        if (p) { access.edu = p.mode === 'education'; access.admin = p.role === 'admin'; access.sub = isSubscriber(p) }
         if (p) return setState(p.subscription.active ? { kind: 'ready' } : { kind: 'ended', profile: p })
       }
       token.clear()

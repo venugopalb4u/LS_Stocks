@@ -47,7 +47,7 @@ ENDED_OK = {"/api/auth/me", "/api/auth/profile", "/api/auth/password", "/api/aut
 
 
 # what an education account may not call: everything that gives a verdict, levels to act on, or a list of picks
-EDU_BLOCKED = re.compile(r"^/api/(signals|ideas|analysis|backtest|options-signals|portfolio/plan|alerts/(scan|digest)|"
+EDU_BLOCKED = re.compile(r"^/api/(signals|ideas|ipos|analysis|backtest|options-signals|portfolio/plan|alerts/(scan|digest)|"
                          r"new-opportunities(/.*)?|stocks/[^/]+/signals)/?$")
 
 
@@ -67,6 +67,8 @@ async def require_login(request: Request, call_next):
             return JSONResponse({"detail": "Your access has ended", "code": "subscription_ended"}, status_code=402)
         if EDU_BLOCKED.match(request.url.path) and auth.is_education(user):
             return JSONResponse({"detail": "Not available in education mode", "code": "education_mode"}, status_code=403)
+        if request.url.path.startswith("/api/ipos") and not auth.is_subscriber(user):
+            return JSONResponse({"detail": "The IPO page is for subscribers (a 1, 3 or 6 month plan)", "code": "subscribers_only"}, status_code=403)
     return await call_next(request)
 
 
@@ -609,6 +611,16 @@ def trade_ideas(request: Request):
     mine = set(_watch_symbols(_me(request)))
     from . import newopps
     return [{**c, "swing": newopps.swing_view(c["symbol"]), "in_watchlist": c["symbol"] in mine} for c in ideas_mod.scan()]
+
+
+@app.get("/api/ipos")
+def ipo_list():
+    """IPOs open now, upcoming, waiting to list, and listed in the last year with their listing gain and return since. Subscribers and admins only."""
+    from . import ipos
+    try:
+        return ipos.snapshot()
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
 
 
 @app.get("/api/fii-deals")

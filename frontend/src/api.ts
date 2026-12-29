@@ -101,6 +101,7 @@ export const api = {
   stockRatings: (s: string) => req<StockRatings>(`/api/stocks/${encodeURIComponent(s)}/ratings`),
   news: (s: string) => req<NewsResp>(`/api/stocks/${encodeURIComponent(s)}/news`),
   ideas: () => req<Idea[]>('/api/ideas'),
+  ipos: () => req<IpoResp>('/api/ipos'),
   newOpportunities: () => req<NewOpp[]>('/api/new-opportunities'),
   fiiDeals: (who: 'fii' | 'dii' = 'fii') => req<FiiDeals>(`/api/fii-deals?who=${who}`),
   newOppNews: (symbols: string[]) => req<Record<string, NewsInfo>>(`/api/new-opportunities/news?symbols=${encodeURIComponent(symbols.join(','))}`),
@@ -162,6 +163,19 @@ export interface Analysis {
   symbol: string; name: string; swing: Signal; long_term: Signal
   news: { score: number; label: string; count: number }; events: EventItem[]; sector: SectorInfo
 }
+export type IpoStatus = 'open' | 'upcoming' | 'closed' | 'listed'
+export type IpoCall = 'strong' | 'dip' | 'below' | 'steady'
+/** One IPO. The listing and "since" figures exist only for listed issues that Yahoo has prices for (most SME issues are not on it). */
+export interface Ipo {
+  code: string; symbol: string; name: string; board: 'Mainboard' | 'SME'; type: string; status: IpoStatus
+  open: string | null; close: string | null; listing: string | null; listing_est: string | null
+  price_low: number | null; price_high: number | null; issue_price: number | null; size_cr: number | null
+  sub: { total: number | null; qib: number | null; nii: number | null; retail: number | null } | null
+  cur?: number | null; list_open?: number | null; list_close?: number | null; list_gain?: number | null; day1_pct?: number | null
+  cur_pct?: number | null; since_list?: number | null; high?: number; low?: number; off_high?: number | null; days_listed?: number; day_pct?: number | null
+  call?: IpoCall
+}
+export interface IpoResp { rows: Ipo[]; pending: number; as_of: string; source: string }
 export interface Idea {
   symbol: string; name: string; sector: string; market_cap_cr: number | null; cap_class: 'Large cap' | 'Mid cap' | 'Small cap' | 'Unknown'; price: number; change: number; change_pct: number
   action: 'BUY' | 'SELL' | 'WATCH'; score: number; confidence: number
