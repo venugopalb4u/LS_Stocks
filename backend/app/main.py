@@ -484,7 +484,7 @@ async def ws_quotes(ws: WebSocket):
             open_ = market.is_market_open()
             await ws.send_json({"market_open": open_, "live_feed": brokers.label() or False, "us_open": market.is_us_open(), "quotes": data})
             busy = open_ or (mcx_mod.is_open() and any(mcx_mod.is_mcx(s) for s in syms)) or (market.is_us_open() and any(market.is_us_symbol(s) for s in syms))  # MCX and the US trade after NSE closes
-            await asyncio.sleep((2 if brokers.active() else 5) if busy else 30)
+            await asyncio.sleep((1 if brokers.active() else 5) if busy else 30)
     except (WebSocketDisconnect, RuntimeError):
         return
 

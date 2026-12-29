@@ -6,9 +6,10 @@ import StockWheel from './StockWheel'
 import { pushRecent } from './recent'
 import ChartPane from './ChartPane'
 import PriceAlertButton from './PriceAlertButton'
+import AnalyseButton from './AnalyseButton'
 import type { Theme } from './theme'
 import { useDrag } from './useDrag'
-import { short } from './util'
+import { offNse, short } from './util'
 
 // the window always opens sized to the browser (about 94% wide, 90% tall, centred), so it never needs adjusting
 // the app is scaled up on big monitors (see App.css), so work in the scaled units
@@ -88,6 +89,7 @@ export default function ChartPopup({ symbol: first, header, actions, levels, sta
           )}
           {same && header}
           <div className="grow" />
+          {!offNse(symbol) && !symbol.startsWith('^') && <AnalyseButton symbol={symbol} className="idbtn" />}
           <PriceAlertButton symbol={symbol} className="iconbtn sm" />
           {same && actions}
           <button className="iconbtn sm winbtn" title={mode === 'min' ? 'Restore' : 'Minimise to a title bar'} onClick={() => setMode(mode === 'min' ? 'normal' : 'min')}>{mode === 'min' ? '❐' : '–'}</button>

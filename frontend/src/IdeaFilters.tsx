@@ -99,8 +99,8 @@ const startSize = (id: string): { w: number; h: number } => {
 }
 
 /** The filters of the Trade ideas page in a window that floats over the list: movable, resizable, and it does not block the list, which updates as you change a filter. */
-export default function IdeaFilters({ f, set, reset, count, sectors, caps, matches, total, onClose, storeId = '', note = 'The Buy / Sell / Watch tab stays on the page. Counts show the matches in that tab.' }: {
-  storeId?: string; note?: string // storeId: where this window's place and size are remembered (one per page)
+export default function IdeaFilters({ f, set, reset, count, sectors, caps, matches, total, onClose, storeId = '', title = 'Filters', note = 'The Buy / Sell / Watch tab stays on the page. Counts show the matches in that tab.' }: {
+  storeId?: string; note?: string; title?: string // storeId: where this window's place and size are remembered (one per page)
   f: IdeaFilter; set: (p: Partial<IdeaFilter>) => void; reset: () => void
   count: (p: Partial<IdeaFilter>) => number // how many ideas in this tab match if one filter were changed
   sectors: string[]; caps: string[]; matches: number; total: number; onClose: () => void
@@ -131,7 +131,7 @@ export default function IdeaFilters({ f, set, reset, count, sectors, caps, match
     <div className="cmplayer">
       <div ref={ref} className={`fltbox ${win.mode}`} style={win.style({ left: pos.x, top: pos.y, width: size.w, height: size.h })} role="dialog" aria-label="Trade idea filters">
         <div className="cmphead" {...handle} title="Drag to move; resize from the bottom-right corner">
-          <b>Filters</b><span className="muted"><b>{matches}</b> of {total} match</span>
+          <b>{title}</b><span className="muted"><b>{matches}</b> of {total} match</span>
           <div className="grow" />
           {win.mode !== 'min' && <button className="noreset hdreset" onClick={reset} title="Back to the starting filters">Reset filters</button>}
           <WinButtons mode={win.mode} setMode={win.setMode} onClose={onClose} />

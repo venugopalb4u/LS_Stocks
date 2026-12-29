@@ -87,6 +87,22 @@ def is_us_open(now: datetime | None = None) -> bool:
     return now.weekday() < 5 and dtime(9, 30) <= now.time() <= dtime(16, 0)
 
 
+def _fill_open_bar(tk, raw: pd.DataFrame, interval: str) -> pd.DataFrame:
+    """Yahoo sometimes sends the newest daily/weekly bar with no close yet (open, high, low and volume only), and the
+    chart would then stop a session early. Give that bar the latest price as its close."""
+    if interval not in ("1d", "1wk") or raw is None or raw.empty:
+        return raw
+    last = raw.index[-1]
+    if pd.isna(raw.at[last, "Close"]) and not pd.isna(raw.at[last, "High"]):
+        try:
+            px = float(tk.fast_info["last_price"])
+        except Exception:  # noqa: BLE001 - no price: leave the bar out as before
+            return raw
+        raw = raw.copy()
+        raw.at[last, "Close"] = min(max(px, raw.at[last, "Low"]), raw.at[last, "High"])
+    return raw
+
+
 def _to_frame(raw: pd.DataFrame) -> pd.DataFrame:
     if raw is None or raw.empty:
         return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
@@ -123,13 +139,52 @@ def fetch_history(symbol: str, interval: str) -> pd.DataFrame:
     yf_interval, period = INTERVALS[interval]
 
     def go():
-        df = _to_frame(yf.Ticker(symbol).history(period=period, interval=yf_interval, auto_adjust=False))
-        return _with_live_today(symbol, interval, df)
+        tk = yf.Ticker(symbol)
+        df = _to_frame(_fill_open_bar(tk, tk.history(period=period, interval=yf_interval, auto_adjust=False), interval))
+        return _with_live_today(symbol, interval, _with_today_bar(symbol, interval, _with_upstox_days(symbol, interval, df)))
 
     intraday = interval.endswith("m") or interval == "1h"
     from . import brokers
-    ttl = (4 if brokers.active() else 45) if intraday else 300  # with a live broker feed, fetch again almost every time
+    ttl = (4 if brokers.active() else 45) if intraday else (15 if interval == "1d" and is_market_open() else 300)  # with a live broker feed, fetch again almost every time
     return _cached(("hist", symbol, interval), ttl, go)
+
+
+def _with_upstox_days(symbol: str, interval: str, df: pd.DataFrame) -> pd.DataFrame:
+    """Yahoo's newest daily bars can lag or come without a close; where the Upstox account is connected its recent
+    daily candles replace the same days and add any missing ones."""
+    if interval != "1d" or df.empty:
+        return df
+    from . import upstox
+    recent = upstox.recent_daily(symbol)
+    if recent is None:
+        return df
+    recent = recent.copy()
+    recent.index = recent.index.normalize()
+    first = recent.index[0]
+    return pd.concat([df[df.index < first], recent])
+
+
+def _with_today_bar(symbol: str, interval: str, df: pd.DataFrame) -> pd.DataFrame:
+    """The daily chart's last candle is today's session so far, built from today's minute candles (daily feeds only
+    show a day once it has closed, or lag behind during it)."""
+    if interval != "1d" or not (symbol.endswith((".NS", ".BO")) or symbol.startswith("^")):
+        return df
+    now = datetime.now(IST)
+    if now.weekday() >= 5 or now.time() < dtime(9, 15):
+        return df
+    try:
+        m = fetch_history(symbol, "1m")
+    except Exception:  # noqa: BLE001 - keep the daily data as it is
+        return df
+    m = m[m.index.date == now.date()] if not m.empty else m
+    if m.empty:
+        return df
+    row = pd.DataFrame([{"open": float(m["open"].iloc[0]), "high": float(m["high"].max()), "low": float(m["low"].min()),
+                         "close": float(m["close"].iloc[-1]), "volume": float(m["volume"].sum())}],
+                       index=pd.DatetimeIndex([pd.Timestamp(now.date()).tz_localize(IST)]))
+    if not df.empty and df.index[-1].date() == now.date():
+        df = df.iloc[:-1]
+    return pd.concat([df, row])
 
 
 def _with_live_today(symbol: str, interval: str, df: pd.DataFrame) -> pd.DataFrame:
@@ -218,7 +273,7 @@ def fetch_quotes(symbols: list[str]) -> list[dict]:
         if upstox.connected():
             live.update({q["symbol"]: q for q in _cached(("mcxq", tuple(sorted(mcx_syms))), 1.5, lambda: upstox.fetch_quotes(mcx_syms))})
     if broker and others:
-        live.update({q['symbol']: q for q in _cached((broker.NAME, tuple(sorted(others))), 1.5, lambda: broker.fetch_quotes(others))})
+        live.update({q['symbol']: q for q in _cached((broker.NAME, tuple(sorted(others))), 0.9, lambda: broker.fetch_quotes(others))})
     rest = [s for s in others if s not in live]
     yq = _yahoo_quotes(rest) if rest else {}
     out = []

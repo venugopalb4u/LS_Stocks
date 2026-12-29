@@ -160,11 +160,22 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
   const mainRef = useRef<ISeriesApi<'Candlestick'> | ISeriesApi<'Line'> | null>(null)
   const lastBar = useRef<{ time: number; open: number; high: number; low: number; close: number } | null>(null)
 
+  // A redraw builds the new chart beside the old one (invisible) and swaps once it has painted, so the candles never blank out.
+  const retired = useRef<{ chart: IChartApi; host: HTMLDivElement }[]>([])
+  const disposeRetired = () => { for (const r of retired.current.splice(0)) { try { r.chart.remove() } catch { /* already gone */ } r.host.remove() } }
   useEffect(() => {
     if (!box.current) return
     const pal = chartColors(theme)
     const intraday = data.interval !== '1d' && data.interval !== '1wk'
-    const chart = createChart(box.current, {
+    const host = document.createElement('div')
+    host.style.cssText = 'position:absolute;inset:0'
+    const swap = retired.current.length > 0 && !document.hidden // a hidden tab paints no frames, so swap at once there
+    if (!swap) disposeRetired()
+    if (swap) host.style.opacity = '0' // hidden until painted; the first draw has nothing to swap with
+    box.current.appendChild(host)
+    let raf1 = 0, raf2 = 0
+    if (swap) raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(() => { host.style.opacity = ''; disposeRetired() }) })
+    const chart = createChart(host, {
       autoSize: true,
       layout: { background: { type: ColorType.Solid, color: pal.bg }, textColor: pal.text, attributionLogo: false, panes: { separatorColor: pal.border } },
       grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
@@ -693,11 +704,13 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       window.clearTimeout(fitTimer)
       el?.removeEventListener('mousemove', onMove)
       el?.removeEventListener('mouseleave', onLeave)
-      chart.remove()
+      cancelAnimationFrame(raf1); cancelAnimationFrame(raf2)
+      retired.current.push({ chart, host })
       chartRef.current = null
       mainRef.current = null
     }
   }, [data, buys, events, chartType, overlays, pivotType, pivotRates, showPanes, indSet, calc, extraOuts, levels, theme, range, oi])
+  useEffect(() => disposeRetired, []) // after the chart effect, so its last chart is retired before this runs on unmount
 
   // live tick: move the last bar's close/high/low; and, every second, start a new candle when the clock passes the end of the
   // last one (even if the price has not moved) and run the countdown to the next candle under the price label
@@ -715,6 +728,12 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
       if (ok && price !== undefined && step && sess && now >= bar.time + step && now - day >= sess[0] && now - day < sess[1] && Math.floor(bar.time / 86400) * 86400 === day) {
         const time = day + sess[0] + Math.floor((now - day - sess[0]) / step) * step
         bar = lastBar.current = { time, open: price, high: price, low: price, close: price }
+        if (chartType === 'candles') (s as ISeriesApi<'Candlestick'>).update({ ...bar, time: bar.time as UTCTimestamp })
+        else (s as ISeriesApi<'Line'>).update({ time: bar.time as UTCTimestamp, value: bar.close })
+      }
+      // daily chart: a new session starts a new candle (the data refresh is only every few minutes)
+      if (ok && price !== undefined && data.interval === '1d' && sess && sess[1] < 86400 && bar.time < day && (Math.floor(day / 86400) + 3) % 7 < 5 && now - day >= sess[0] && now - day < sess[1]) {
+        bar = lastBar.current = { time: day, open: price, high: price, low: price, close: price }
         if (chartType === 'candles') (s as ISeriesApi<'Candlestick'>).update({ ...bar, time: bar.time as UTCTimestamp })
         else (s as ISeriesApi<'Line'>).update({ time: bar.time as UTCTimestamp, value: bar.close })
       }

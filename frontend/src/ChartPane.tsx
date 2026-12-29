@@ -116,7 +116,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
     let off = false
     const load = () => api.quotes([symbol]).then((r) => { if (!off) setOwnQuote(r.quotes[0]) }).catch(() => {})
     load()
-    const t = window.setInterval(load, 2000)
+    const t = window.setInterval(load, 1000)
     return () => { off = true; window.clearInterval(t) }
   }, [symbol, quote === undefined]) // eslint-disable-line react-hooks/exhaustive-deps
   const liveQuote = quote ?? ownQuote

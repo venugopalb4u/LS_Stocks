@@ -1886,3 +1886,40 @@ button.tile:hover { filter: brightness(1.12); }
 .alertcard { position: relative }
 .alerttag { font-size: 11px; font-weight: 700; color: var(--up, #1a9d6b) }
 .alertcard.wait .alerttag { color: var(--muted) }
+
+/* Analyse report */
+.analbtn { gap: 5px }
+.modalbox.anbox { min-width: 0; min-height: 0; resize: none; height: auto; max-height: 90vh; width: min(680px, 96vw); position: relative; left: auto; top: auto }
+.anbody { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 14px; overflow: auto; font-size: 14px; line-height: 1.45 }
+.antabs { flex-wrap: wrap }
+.anhead { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap }
+.anlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px }
+.ancards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.ancard { text-align: left; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: inherit; cursor: pointer; font: inherit }
+.annote { margin: 0; padding: 8px 10px; background: var(--amber-soft); border-radius: 8px }
+.anplan { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--up-soft); display: flex; flex-direction: column; gap: 3px }
+.antable { border-collapse: collapse; width: 100% }
+.antable td { padding: 4px 6px; border-bottom: 1px solid var(--line2); vertical-align: top; font-size: 13px }
+.anfoot { font-size: 12px }
+@media (max-width: 760px) { .ancards { grid-template-columns: 1fr } .anbody { font-size: 13.5px } }
+.antabs { display: flex; gap: 6px; flex-wrap: wrap }
+.antabs button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: inherit; font: inherit; font-size: 13px; cursor: pointer }
+.antabs button.on { background: var(--blue); border-color: var(--blue); color: #fff }
+.anbadge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .02em; white-space: nowrap }
+.anbadge.buy { background: var(--up-soft); color: var(--up) }
+.anbadge.sell { background: var(--down-soft); color: var(--down) }
+.anbadge.watch { background: var(--amber-soft); color: var(--amber) }
+.ancard { display: block; width: 100% }
+.ancard > span { display: block; margin: 3px 0 }
+.ancard > .anbadge { display: inline-block }
+.badge.struct { background: transparent; border: 1px solid currentColor; }
+.wfchip.watch.on, .wfchip.buy.on, .wfchip.sell.on { font-weight: 700 }
+
+.wfchip.st-buy.on { background: #16a34a; } .wfchip.st-sell.on { background: #dc2626; } .wfchip.st-watch.on { background: #d97706; }
+.wfchip.watch { flex: none; overflow: visible; min-height: 0 }
+.idanalysis { margin: 6px 0 8px; max-width: 640px }
+.ideatabs .idfilterbtn { margin-left: 6px }
+.ideatabs .idfilterbtn.anbtn { margin-left: auto }
+.suggest .sugview { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--blue); font-size: 11.5px; font-weight: 600; cursor: pointer; min-height: 0; white-space: nowrap }
+.suggest .sugview:hover { border-color: var(--blue); background: var(--blue-soft) }
+.suggest .sugview { padding: 4px 8px; width: 30px; height: 28px; justify-content: center }

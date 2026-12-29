@@ -255,6 +255,22 @@ def intraday_candles(symbol: str, interval: str) -> pd.DataFrame | None:
     return df if not df.empty else None
 
 
+def recent_daily(symbol: str, days: int = 30) -> pd.DataFrame | None:
+    """The last few completed daily candles from Upstox (None when not connected or nothing came back)."""
+    if not connected():
+        return None
+    key = instrument_key(symbol)
+    if not key:
+        return None
+    today = datetime.now(IST).date()
+    try:
+        df = parse_candles(_get(f"/v3/historical-candle/{key.replace('|', '%7C')}/days/1/{today.isoformat()}/{(today - timedelta(days=days)).isoformat()}"))
+    except Exception as e:  # noqa: BLE001
+        _state["error"] = f"Upstox candle error: {e}"[:200]
+        return None
+    return df if not df.empty else None
+
+
 def get_json(path: str, **params):
     """Authenticated GET for modules that need endpoints beyond quotes/candles (e.g. options)."""
     return _get(path, **params)

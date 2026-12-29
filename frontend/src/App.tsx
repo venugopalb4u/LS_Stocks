@@ -5,6 +5,10 @@ import StockLogo from './StockLogo'
 import { api, type Analysis, type Candles, type OppRow, type Quote, type StockHit, type WatchItem, type WatchList } from './api'
 import AlertsPage from './AlertsPage'
 import PriceAlertButton from './PriceAlertButton'
+import AnalyseButton from './AnalyseButton'
+import ChartPopup from './ChartPopup'
+import { useStructures } from './useStructures'
+import { CALL_SHORT, callClass } from './structure'
 import Badge from './Badge'
 import BacktestPage from './BacktestPage'
 import BrokerMenu from './BrokerMenu'
@@ -42,6 +46,7 @@ type Tab = 'chart' | 'overview'
 type WfSort = 'default' | 'az' | 'za' | 'price_lo' | 'price_hi' | 'pct_hi' | 'pct_lo' | 'val_hi' | 'val_lo'
 const WF_SORTS: [WfSort, string][] = [['default', 'My order'], ['az', 'A → Z'], ['za', 'Z → A'], ['price_lo', 'Price: low to high'], ['price_hi', 'Price: high to low'], ['pct_hi', '% change: gainers first'], ['pct_lo', '% change: losers first'], ['val_hi', 'Change ₹: highest first'], ['val_lo', 'Change ₹: lowest first']]
 const WF_SIGS: [string, string][] = [['BUY', 'Buy'], ['SELL', 'Sell'], ['WATCH', 'Watch'], ['ACCUMULATE', 'Accumulate']]
+const WF_STRUCT: [string, string][] = [['BUY_PULLBACK', 'Buy dip'], ['BOUNCE', 'Bounce'], ['HOLD', 'Hold'], ['WAIT', 'Wait'], ['AVOID', 'Avoid'], ['SELL', 'Sell']]
 
 
 /** Price with the ▲/▼ marker used across the watchlist and top bar. */
@@ -214,7 +219,9 @@ export default function App() {
   const [wfOpen, setWfOpen] = useState(false)
   const [wfSort, setWfSort] = useState<WfSort>('default')
   const [wfSig, setWfSig] = useState<string[]>([])
-  const wfActive = wfSort !== 'default' || wfSig.length > 0
+  const [wfStruct, setWfStruct] = useState<string[]>([]) // structure call (HH / HL) filter
+  const structs = useStructures(access.edu ? [] : listItems.map((i) => i.symbol))
+  const wfActive = wfSort !== 'default' || wfSig.length > 0 || wfStruct.length > 0
   const matches = useMemo(() => {
     const s = search.trim().toLowerCase()
     const base = favOnly ? listItems.filter((i) => favs.includes(i.symbol)) : listItems
@@ -226,6 +233,7 @@ export default function App() {
         return wfSig.some((k) => (k === 'ACCUMULATE' ? lt.includes('ACCUMULATE') : sg?.swing?.action === k))
       })
     }
+    if (wfStruct.length) out = out.filter((i) => { const c = structs[i.symbol]?.call; return !!c && wfStruct.includes(c) })
     if (wfSort !== 'default') {
       const num = (sym: string, k: 'price' | 'change' | 'change_pct') => quotes[sym]?.[k] ?? null
       const by = (k: 'price' | 'change' | 'change_pct', dir: 1 | -1) => (a: { symbol: string }, b: { symbol: string }) => {
@@ -243,7 +251,7 @@ export default function App() {
       out = [...out].sort(cmp)
     }
     return out
-  }, [listItems, search, favOnly, favs, wfSort, wfSig, sigs, quotes])
+  }, [listItems, search, favOnly, favs, wfSort, wfSig, wfStruct, structs, sigs, quotes])
   /** Drop `from` where `to` is. The whole list's order is saved, so it also works while only favourites are shown. */
   const dropOn = (from: string, to: string) => {
     if (!from || from === to || !activeList) return
@@ -269,12 +277,13 @@ export default function App() {
   const watched = useMemo(() => new Set(listItems.flatMap((i) => (i.symbol.endsWith('.BO') ? [i.symbol] : [i.symbol, short(i.symbol)]))), [listItems]) // KEI.BO on the list must not hide the NSE KEI
   const suggestions = hits.filter((h) => !watched.has(h.symbol))
 
+  const [peek, setPeek] = useState('') // a searched stock whose chart is open for a look, before it is added to a watchlist
   async function addSymbol(sym?: string) {
     if (!(sym ?? search).trim()) { setAddErr(mkt === 'us' ? 'Type a US ticker first, e.g. AAPL' : 'Type a stock symbol first, e.g. TATAMOTORS'); return }
     setAdding(true); setAddErr('')
     try {
       const r = await api.add(sym ?? search, activeList?.id, mkt)
-      setSearch('')
+      setSearch(''); setPeek('')
       await reload()
       setSelected(r.symbol); setView('chart')
     } catch (ex) { setAddErr((ex as Error).message) } finally { setAdding(false) }
@@ -362,6 +371,11 @@ export default function App() {
                     <button key={k} className={`wfchip ${k.toLowerCase()} ${wfSig.includes(k) ? 'on' : ''}`} aria-pressed={wfSig.includes(k)} onClick={() => setWfSig((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]))}>{l}</button>
                   ))}
                 </div>
+                {!access.edu && <div className="wfsigs"><span title="Read from the 6-month daily chart: HH / HL / LH / LL swings and the channel">Structure</span>
+                  {WF_STRUCT.map(([k, l]) => (
+                    <button key={k} className={`wfchip st-${callClass(k as never)} ${wfStruct.includes(k) ? 'on' : ''}`} aria-pressed={wfStruct.includes(k)} onClick={() => setWfStruct((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]))}>{l}</button>
+                  ))}
+                </div>}
               </div>
             )}
             <WatchTabs market={mkt} lists={lists} active={activeList?.id ?? 0} onSelect={setListId} onChanged={reload} />
@@ -399,6 +413,9 @@ export default function App() {
                       <span className="sugsym"><b>{h.display ?? short(h.symbol)}</b>{h.exch && <span className="exch">{h.exch}</span>}</span>
                       <span className="muted sname">{h.kind === 'index' ? 'Index' : h.name}</span>
                     </span>
+                    <button className="sugview" title="View chart: look at it first, without adding it to a watchlist" aria-label="View chart" onClick={(e) => { e.stopPropagation(); setPeek(mkt === 'us' || /^(\^|MCX:)|(\.NS|\.BO|=F|=X)$|^DX-Y\.NYB$/.test(h.symbol) ? h.symbol : `${h.symbol}.NS`) }}>
+                      <Icon name="spike" size={15} />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -415,7 +432,7 @@ export default function App() {
                   <div className="wl">
                     <div>{cmpMode && <input type="checkbox" className="cmpcheck" aria-label={`Compare ${short(w.symbol)}`} checked={cmpSel.includes(w.symbol)} disabled={!cmpSel.includes(w.symbol) && cmpSel.length >= 3} title={!cmpSel.includes(w.symbol) && cmpSel.length >= 3 ? 'Three is the most: untick one first' : ''} onChange={() => toggleCmp(w.symbol)} onClick={(e) => e.stopPropagation()} />}<StockLogo symbol={w.symbol} /><b>{short(w.symbol)}</b> <span className="exch">{exchangeOf(w.symbol)}</span>
                       <button className={`star ${favs.includes(w.symbol) ? 'on' : ''}`} aria-pressed={favs.includes(w.symbol)} title={favs.includes(w.symbol) ? 'Remove from favourites' : 'Add to favourites'} onClick={(e) => { e.stopPropagation(); toggleFav(w.symbol) }} draggable={false}>{favs.includes(w.symbol) ? '★' : '☆'}</button></div>
-                    {!access.edu && <div className="badges"><Badge s={sigs[w.symbol]?.swing} /><Badge s={sigs[w.symbol]?.long_term} long /></div>}
+                    {!access.edu && <div className="badges"><Badge s={sigs[w.symbol]?.swing} /><Badge s={sigs[w.symbol]?.long_term} long />{structs[w.symbol] && <span className={`badge struct ${callClass(structs[w.symbol]!.call)}`} title={`Structure call (HH / HL, 6-month chart): ${structs[w.symbol]!.headline}`}>{CALL_SHORT[structs[w.symbol]!.call]}</span>}</div>}
                   </div>
                   <div className="wr"><Price q={quotes[w.symbol]} /></div>
                   <button className="x" title="Remove" onClick={(e) => { e.stopPropagation(); api.remove(w.symbol, activeList?.id).then(reload) }}>×</button>
@@ -480,6 +497,7 @@ export default function App() {
                       <Icon name={headOpen ? 'chevup' : 'chevdown'} size={15} />
                     </button>
                   </div>
+                  {!focus && !selected.startsWith('^') && !offNse(selected) && <AnalyseButton symbol={selected} className="tbtn" />}
                   {!focus && !selected.startsWith('^') && !offNse(selected) && (
                     <button className="tbtn addbtn" title="Add shares you hold of this stock to your portfolio" onClick={() => buy(selected, q?.price)}><Icon name="plus" size={15} /><span className="tbl show">Add</span></button>
                   )}
@@ -568,6 +586,13 @@ export default function App() {
           onProceed={() => { setBuyFor({ ...checkFor, at: Date.now() }); setCheckFor(null); setView('portfolio') }} />
       )}
 
+      {peek && (
+        <ChartPopup symbol={peek} theme={theme} marketOpen={marketOpen} cache={candleCache} onClose={() => setPeek('')}
+          actions={<>
+            {addErr && <span className="down">{addErr}</span>}
+            <button className="idbtn" disabled={adding} onClick={() => addSymbol(peek)}>{adding ? 'Adding…' : `+ Add to ${activeList?.name ?? 'watchlist'}`}</button>
+          </>} />
+      )}
       {alerts.toast && (
         <div className="toast" onClick={() => { alerts.dismissToast(); setView('alerts') }}>
           <b>{alerts.toast.title}</b>

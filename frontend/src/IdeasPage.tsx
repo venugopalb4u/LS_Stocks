@@ -1,4 +1,6 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
+import { useStructures } from './useStructures'
+import { STRUCT_CHIPS, callClass, type StructCall } from './structure'
 import StockLogo from './StockLogo'
 import { api, type Candles, type Idea } from './api'
 import ComparePopup from './ComparePopup'
@@ -30,6 +32,10 @@ export default function IdeasPage({ onAdded, onOpen, onBuy, onFilters, listId, l
   const [tab, setTab] = useState<Tab | null>(null)
   const [f, setF] = useState<IdeaFilter>(loadFilter) // every filter lives in the floating Filters window
   const [fOpen, setFOpen] = useState(false)
+  // Analysis filter: the same sort and structure (HH / HL) chips as the watchlist
+  const [aOpen, setAOpen] = useState(false)
+  const [aStruct, setAStruct] = useState<StructCall[]>([])
+  const [aSort, setASort] = useState<'default' | 'az' | 'price_lo' | 'price_hi' | 'pct_hi' | 'pct_lo' | 'pot_hi'>('default')
   const [cmpMode, setCmpMode] = useState(false) // checkboxes on the cards: pick 2 or 3 ideas to compare
   const [cmpSel, setCmpSel] = useState<string[]>([])
   const [cmpOpen, setCmpOpen] = useState(false)
@@ -37,7 +43,7 @@ export default function IdeasPage({ onAdded, onOpen, onBuy, onFilters, listId, l
   const stopCmp = () => { setCmpMode(false); setCmpSel([]); setCmpOpen(false) }
   useEffect(() => { onFilters?.(fOpen); return () => onFilters?.(false) }, [fOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Partial<IdeaFilter>) => setF((cur) => { const n = { ...cur, ...p }; saveFilter(n); return n })
-  const resetFilters = () => { setF(DEFAULT_FILTER); saveFilter(DEFAULT_FILTER) }
+  const resetFilters = () => { setF(DEFAULT_FILTER); saveFilter(DEFAULT_FILTER); setAStruct([]); setASort('default') }
   const [busy, setBusy] = useState<string>('')
   const [rowErr, setRowErr] = useState<Record<string, string>>({})
 
@@ -49,15 +55,22 @@ export default function IdeasPage({ onAdded, onOpen, onBuy, onFilters, listId, l
     return () => { off = true; window.clearInterval(t) }
   }, [])
 
-  const count = (t: Tab) => (ideas ?? []).filter((i) => i.action === t && passesIdea(i, f)).length // the tab counts follow the filters
+  const structs = useStructures(aOpen || aStruct.length ? (ideas ?? []).map((i) => i.symbol) : [])
+  const passA = (i: Idea) => !aStruct.length || (!!structs[i.symbol] && aStruct.includes(structs[i.symbol]!.call))
+  const aCount = aStruct.length + (aSort !== 'default' ? 1 : 0)
+  const count = (t: Tab) => (ideas ?? []).filter((i) => i.action === t && passesIdea(i, f) && passA(i)).length // the tab counts follow the filters
   const active: Tab = tab ?? (count('BUY') ? 'BUY' : count('WATCH') ? 'WATCH' : 'SELL')
   const inTab = (ideas ?? []).filter((i) => i.action === active)
   const sectors = Array.from(new Set(inTab.map((i) => i.sector))).sort()
   const caps = CAPS.filter((c) => inTab.some((i) => i.cap_class === c))
   // how many ideas in this tab would match if one filter were changed (the chips in the window show these)
   const countWith = (p: Partial<IdeaFilter>) => inTab.filter((i) => passesIdea(i, { ...f, ...p })).length
-  const list = inTab.filter((i) => passesIdea(i, f))
-    .sort((a, b) => (active === 'WATCH' ? b.potential_pct - a.potential_pct : b.potential_pct * (b.rr ?? 0) - a.potential_pct * (a.rr ?? 0)))
+  const bySort: Record<string, (a: Idea, b: Idea) => number> = {
+    az: (a, b) => short(a.symbol).localeCompare(short(b.symbol)), price_lo: (a, b) => a.price - b.price, price_hi: (a, b) => b.price - a.price,
+    pct_hi: (a, b) => b.change_pct - a.change_pct, pct_lo: (a, b) => a.change_pct - b.change_pct, pot_hi: (a, b) => b.potential_pct - a.potential_pct,
+  }
+  const list = inTab.filter((i) => passesIdea(i, f) && passA(i))
+    .sort(bySort[aSort] ?? ((a, b) => (active === 'WATCH' ? b.potential_pct - a.potential_pct : b.potential_pct * (b.rr ?? 0) - a.potential_pct * (a.rr ?? 0))))
 
   const shown = (ideas ?? []).find((i) => i.symbol === viewing)
   const addLabel = `+ Add to ${listName ?? 'watchlist'}`
@@ -77,20 +90,43 @@ export default function IdeasPage({ onAdded, onOpen, onBuy, onFilters, listId, l
       <div className="muted">Swing setups found by scanning about 70 liquid NSE stocks with the same signal engine as your watchlist. Add the ones you like to your watchlist to chart and track them.</div>
       <div className="ideatabs">
         {TABS.map(([k, l]) => <button key={k} className={active === k ? 'on' : ''} onClick={() => setTab(k)}>{l} ({ideas ? count(k) : '…'})</button>)}
+        <button className={`idfilterbtn anbtn ${aOpen ? 'on' : ''}`} aria-pressed={aOpen} onClick={() => setAOpen(!aOpen)} title="Analysis filter: sort, and the structure call (HH / HL on the 6-month chart), the same as in your watchlist">
+          ▾ Analysis filter{aCount ? ` (${aCount})` : ''}
+        </button>
         <button className={`idfilterbtn cmpbtn ${cmpMode ? 'on' : ''}`} onClick={() => (cmpMode ? stopCmp() : setCmpMode(true))} title={cmpMode ? 'Stop comparing' : 'Tick 2 or 3 ideas and compare which is the best to buy'}>{cmpMode ? 'Cancel compare' : 'Compare'}</button>
         <button className={`idfilterbtn ${fOpen ? 'on' : ''}`} onClick={() => setFOpen(!fOpen)} title="Open the filters window: setup (pullback, at HH, at HL), trend, volume, RSI / MACD, sector and more">
-          ☰ Filters{activeLabels(f).length ? ` (${activeLabels(f).length})` : ''}
+          ☰ Adv filter{activeLabels(f).length ? ` (${activeLabels(f).length})` : ''}
         </button>
       </div>
+      {aOpen && (
+        <div className="wfpanel idanalysis">
+          <label>Sort by
+            <select value={aSort} onChange={(e) => setASort(e.target.value as typeof aSort)}>
+              <option value="default">Best first (default)</option><option value="pot_hi">Potential, high to low</option><option value="az">A to Z</option>
+              <option value="price_lo">Price, low to high</option><option value="price_hi">Price, high to low</option>
+              <option value="pct_hi">Change %, high to low</option><option value="pct_lo">Change %, low to high</option>
+            </select>
+          </label>
+          <div className="wfsigs"><span title="Read from the 6-month daily chart: HH / HL / LH / LL swings and the channel">Structure</span>
+            {STRUCT_CHIPS.map(([k, l]) => {
+              const n = inTab.filter((i) => structs[i.symbol]?.call === k).length
+              return <button key={k} className={`wfchip st-${callClass(k)} ${aStruct.includes(k) ? 'on' : ''}`} aria-pressed={aStruct.includes(k)}
+                onClick={() => setAStruct((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]))}>{l}{n ? ` (${n})` : ''}</button>
+            })}
+          </div>
+          {aStruct.length > 0 && inTab.some((i) => !(i.symbol in structs)) && <div className="muted">Reading the charts… the counts fill in over a few seconds.</div>}
+        </div>
+      )}
       {cmpMode && (
         <div className="cmpbar idcmpbar">
           <span className="muted">{cmpSel.length < 2 ? `Tick 2 or 3 ideas (${cmpSel.length} chosen)` : `${cmpSel.length} chosen${cmpSel.length === 3 ? ' (the most)' : ''}`}. Ticks stay when you change the tab.</span>
           <button className="primary" disabled={cmpSel.length < 2} onClick={() => setCmpOpen(true)}>{cmpOpen ? 'Showing' : 'Compare'} {cmpSel.length >= 2 ? cmpSel.length : ''}</button>
         </div>
       )}
-      {activeLabels(f).length > 0 && (
+      {(activeLabels(f).length > 0 || aCount > 0) && (
         <div className="idactive">
           {activeLabels(f).map((l) => <span key={l} className="idsec">{l}</span>)}
+          {aStruct.map((k) => <span key={k} className="idsec">Structure: {STRUCT_CHIPS.find(([x]) => x === k)?.[1]}</span>)}
           <button className="linklike" onClick={resetFilters}>Clear filters</button>
         </div>
       )}
@@ -135,7 +171,7 @@ export default function IdeasPage({ onAdded, onOpen, onBuy, onFilters, listId, l
         <ComparePopup symbols={cmpSel} theme={theme} marketOpen={marketOpen} cache={cache} onClose={() => setCmpOpen(false)} onRemove={toggleCmp}
           onOpen={(s) => { stopCmp(); onOpen(s) }} onBuy={(symbol, price) => { stopCmp(); onBuy(symbol, price) }} />
       )}
-      {fOpen && <IdeaFilters f={f} set={set} reset={resetFilters} count={countWith} sectors={sectors} caps={caps} matches={list.length} total={inTab.length} onClose={() => setFOpen(false)} />}
+      {fOpen && <IdeaFilters f={f} set={set} reset={resetFilters} count={countWith} sectors={sectors} caps={caps} matches={list.length} total={inTab.length} onClose={() => setFOpen(false)} title="Adv filter" />}
       {shown && (
         <IdeaChartPopup idea={shown} theme={theme} marketOpen={marketOpen} cache={cache} addLabel={addLabel} busy={busy === shown.symbol}
           error={rowErr[shown.symbol]} onAdd={() => add(shown)} onOpen={() => onOpen(shown.symbol)} onClose={() => setViewing('')} />
