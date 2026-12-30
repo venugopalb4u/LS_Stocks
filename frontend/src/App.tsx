@@ -6,6 +6,7 @@ import { api, type Analysis, type Candles, type OppRow, type Quote, type StockHi
 import AlertsPage from './AlertsPage'
 import PriceAlertButton from './PriceAlertButton'
 import AnalyseButton from './AnalyseButton'
+import CompanyButton from './CompanyButton'
 import ChartPopup from './ChartPopup'
 import { useStructures } from './useStructures'
 import { CALL_SHORT, callClass } from './structure'
@@ -23,6 +24,7 @@ import OptionChainPopup from './OptionChainPopup'
 import OiAnalysis from './OiAnalysis'
 import IdeasPage from './IdeasPage'
 import IpoPage from './IpoPage'
+import ResultsPage from './ResultsPage'
 import PortfolioPage, { type BuyPrefill } from './PortfolioPage'
 import WatchTabs from './WatchTabs'
 import SplitDivider from './SplitDivider'
@@ -40,10 +42,10 @@ import UsersPage from './UsersPage'
 import UserMenu from './UserMenu'
 import { useQuotes } from './useQuotes'
 import LangSelect from './LangSelect'
-import { cls, exchangeOf, fmt, offNse, short } from './util'
+import { cls, exchangeOf, fmt, hasCompany, offNse, short } from './util'
 import './App.css'
 
-type View = 'home' | 'spikes' | 'ratings' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'ipo' | 'users'
+type View = 'home' | 'spikes' | 'ratings' | 'chart' | 'portfolio' | 'ideas' | 'opps' | 'sectors' | 'alerts' | 'backtest' | 'settings' | 'help' | 'newopp' | 'ipo' | 'results' | 'users'
 type Tab = 'chart' | 'overview'
 type WfSort = 'default' | 'az' | 'za' | 'price_lo' | 'price_hi' | 'pct_hi' | 'pct_lo' | 'val_hi' | 'val_lo'
 const WF_SORTS: [WfSort, string][] = [['default', 'My order'], ['az', 'A → Z'], ['za', 'Z → A'], ['price_lo', 'Price: low to high'], ['price_hi', 'Price: high to low'], ['pct_hi', '% change: gainers first'], ['pct_lo', '% change: losers first'], ['val_hi', 'Change ₹: highest first'], ['val_lo', 'Change ₹: lowest first']]
@@ -311,6 +313,7 @@ export default function App() {
   const allRail: { id: string; icon: Parameters<typeof Icon>[0]['name']; label: string; on: boolean; go: () => void; badge?: number }[] = [
     { id: 'home', icon: 'home', label: 'Home', on: view === 'home', go: () => setView('home') },
     { id: 'ipo', icon: 'ipo', label: 'IPOs', on: view === 'ipo', go: () => setView('ipo') },
+    { id: 'results', icon: 'calendar', label: 'Results', on: view === 'results', go: () => setView('results') },
     { id: 'spikes', icon: 'spike', label: 'Volume spikes', on: view === 'spikes', go: () => setView('spikes') },
     { id: 'watch', icon: 'watch', label: 'Watchlist', on: showWatch, go: () => setShowWatch(!showWatch) },
     { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart' && mkt === 'in', go: () => { setMkt('in'); setView('chart'); setTab('chart') } },
@@ -334,8 +337,8 @@ export default function App() {
     if (!access.edu) return setCheckFor({ symbol, price })
     setBuyFor({ symbol, price, at: Date.now() }); setView('portfolio')
   }
-  const usHidden = ['spikes', 'ratings', 'options', 'portfolio', 'newopp', 'ideas', 'ipo', 'opps', 'sectors', 'backtest'] // Indian-market pages
-  const rail = allRail.filter((r) => !(access.edu && ['newopp', 'ideas', 'ipo', 'opps', 'backtest'].includes(r.id)) && !(mkt === 'us' && usHidden.includes(r.id)))
+  const usHidden = ['spikes', 'ratings', 'options', 'portfolio', 'newopp', 'ideas', 'ipo', 'results', 'opps', 'sectors', 'backtest'] // Indian-market pages
+  const rail = allRail.filter((r) => !(access.edu && ['newopp', 'ideas', 'ipo', 'results', 'opps', 'backtest'].includes(r.id)) && !(mkt === 'us' && usHidden.includes(r.id)))
 
   return (
     <div className="shell">
@@ -477,6 +480,7 @@ export default function App() {
           {view === 'home' || view === 'spikes' ? <div className="scrollarea"><HomePage key={view} mode={view} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'portfolio' ? <div className="scrollarea"><PortfolioPage key={buyFor ? `${buyFor.symbol}:${buyFor.at ?? ''}` : ''} prefill={buyFor} onOpen={open} onCheck={buy} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'ideas' ? <div className="scrollarea"><IdeasPage onFilters={setIdeasFilters} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
+            : view === 'results' ? <div className="scrollarea"><ResultsPage onFilters={setIdeasFilters} onBuy={(symbol, price) => setCheckFor({ symbol, price })} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} onOpen={open} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'ipo' ? <div className="scrollarea"><IpoPage onSettings={() => setView('settings')} theme={theme} marketOpen={marketOpen} cache={candleCache} onAdded={reload} listId={activeList?.id} listName={activeList?.name} /></div>
             : view === 'ratings' ? <div className="scrollarea"><RatingsPage lists={lists} favs={favs} onFav={toggleFav} onAdded={reload} theme={theme} marketOpen={marketOpen} cache={candleCache} /></div>
             : view === 'opps' ? <div className="scrollarea"><Opportunities onOpen={open} /></div>
@@ -519,6 +523,7 @@ export default function App() {
                     </button>
                   </div>
                   {!focus && !selected.startsWith('^') && !offNse(selected) && <AnalyseButton symbol={selected} className="tbtn" />}
+                  {!focus && hasCompany(selected) && <CompanyButton symbol={selected} className="tbtn" />}
                   {!focus && !selected.startsWith('^') && !offNse(selected) && (
                     <button className="tbtn addbtn" title="Add shares you hold of this stock to your portfolio" onClick={() => buy(selected, q?.price)}><Icon name="plus" size={15} /><span className="tbl show">Add</span></button>
                   )}
@@ -590,7 +595,7 @@ export default function App() {
                 <span className="ico"><Icon name={r.icon} size={24} /></span><span>{r.id === 'ideas' ? 'Ideas' : r.label}</span>
               </button>
             ))}
-            <button className={moreOpen || ['home', 'spikes', 'ratings', 'us', 'newopp', 'ipo', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
+            <button className={moreOpen || ['home', 'spikes', 'ratings', 'us', 'newopp', 'ipo', 'results', 'options', 'opps', 'sectors', 'alerts', 'backtest', 'users', 'settings', 'help'].some((id) => rail.find((r) => r.id === id)?.on) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
               <span className="ico"><Icon name="more" size={24} />{rail.some((r) => r.badge) && <span className="redot" />}</span><span>More</span>
             </button>
           </nav>

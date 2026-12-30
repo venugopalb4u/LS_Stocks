@@ -2018,3 +2018,102 @@ html[lang='te'] .modalhead .idbtn, html[lang='hi'] .modalhead .idbtn { line-heig
 @media (max-width: 760px) { .topbar .ticker small { display: none } .topbar .brokerbtn { font-size: 0; padding: 6px 8px } .topbar .brokerbtn .caret { font-size: 11px } .topbar .logo { flex: none } }
 @media (max-width: 520px) { .topbar .ticker { display: none } .topbar .grow { flex: 1 } } /* a narrow phone: the index prices are on Home, the top bar keeps the controls */
 .helpfull { margin: 0 8px 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: var(--blue); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left }
+
+/* header rows: nothing wraps, fonts a little smaller so the controls sit in one tidy line */
+.tabs2 > button:not(.tbtn), .tabs2 .price, .tabs2 .price small, .tabs2 .price .pv { white-space: nowrap; flex: none }
+.tabs2 { gap: 8px }
+.tabs2 .tbtn { font-size: 11px }
+.tabs2 .tbtools .tbtn { padding: 4px 6px }
+.tabs2 .price .pv { font-size: 12px }
+.tabs2 .price small { font-size: 10px }
+.tabs2 .sym h1 { font-size: 13px }
+.tabs2 .sym .exch, .tabs2 .sym .nmx { font-size: 10.5px }
+.tabs2 .sym .nmx { max-width: 16ch }
+.topbar { gap: 10px }
+.topbar .ticker, .topbar .feed, .topbar .brokerbtn, .topbar .usertrigger { white-space: nowrap }
+.topbar .ticker { font-size: 11.5px } .topbar .ticker .tname { font-size: 10.5px } .topbar .ticker small { font-size: 10px }
+.topbar .feed { font-size: 10.5px }
+.topbar .brokerbtn { font-size: 11.5px }
+.topbar .usertrigger .username { font-size: 11.5px }
+.topbar .logo { font-size: 13.5px }
+
+/* Company popup */
+.modalbox.cobox { width: min(760px, 96vw) }
+.cofacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px }
+.cofacts > div { display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); min-width: 0 }
+.cofacts > div > span { font-size: 11.5px } .cofacts b { font-size: 13.5px; overflow-wrap: anywhere }
+.coh { margin: 8px 0 0; font-size: 14px }
+.cotext { margin: 0; font-size: 13.5px; line-height: 1.55 }
+.coofficers { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px }
+.cocards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px }
+.cocards > div { display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2) }
+.cocards > div > span { font-size: 11.5px } .cocards b { font-size: 19px; line-height: 1.25 } .cocards small { font-size: 11px }
+.cochart { margin: 0 } .cochart svg { width: 100%; height: auto; max-height: 230px; display: block }
+.cochart figcaption, .copie figcaption { font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center }
+.colegend { display: inline-flex; align-items: center; gap: 5px } .colegend i, .copie li i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none }
+.copies { display: grid; grid-template-columns: 1fr 1fr; gap: 14px }
+.copie { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0 }
+.copiebody { display: flex; align-items: center; gap: 12px }
+.copiebody svg { width: 112px; height: 112px; flex: none }
+.copie ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; min-width: 0; flex: 1 }
+.copie li { display: flex; align-items: center; gap: 6px } .copie li b { margin-left: auto; padding-left: 8px; white-space: nowrap }
+.cotable th { text-align: right; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 6px } .cotable td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums }
+.corate { display: flex; align-items: center; gap: 14px }
+.coscore { width: 84px; height: 84px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 5px solid var(--amber); flex: none }
+.coscore.buy { border-color: var(--up) } .coscore.sell { border-color: var(--down) }
+.coscore b { font-size: 26px; line-height: 1 } .coscore span { font-size: 10px; color: var(--muted) }
+.cobar { display: block; width: 70px; height: 7px; border-radius: 4px; background: var(--line2) } .cobar i { display: block; height: 100%; border-radius: 4px }
+@media (max-width: 760px) { .cocards { grid-template-columns: 1fr 1fr } .copies { grid-template-columns: 1fr } .copiebody svg { width: 96px; height: 96px } }
+.cotext.clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden }
+.colink { align-self: flex-start; background: none; border: 0; color: var(--blue); padding: 0; font: inherit; font-size: 13px; cursor: pointer }
+.cochart { max-width: 520px } .cochart svg { max-height: 200px }
+@media (max-width: 760px) { .tabs2 .analbtn .tbl.show { display: none } }
+
+.coscroll { overflow-x: auto; flex: none } .coq th, .coq td { white-space: nowrap } .coq td:first-child { text-align: left }
+
+/* quarter chart hover box, upcoming-result card */
+.cochart { position: relative }
+.cotip { position: absolute; top: 4px; transform: translateX(-50%); z-index: 6; width: max-content; max-width: min(320px, 92%); padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: 12.5px; line-height: 1.45; display: flex; flex-direction: column; gap: 2px; pointer-events: none }
+.cotag { display: inline-block; align-self: flex-start; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); font-size: 11px; font-weight: 700 }
+.cotag.done { background: var(--up-soft); color: var(--up) }
+.cohollow { width: 10px; height: 10px; border-radius: 3px; display: inline-block; border: 1.5px dashed var(--muted); flex: none }
+.cohint { font-size: 12px; margin-top: -4px }
+.coup { border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px }
+.couphead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.couphead > div { display: flex; flex-direction: column; margin-right: auto }
+.coupdate { font-size: 19px }
+.coupnote { font-size: 12px }
+.coupgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px }
+.coupgrid > div { display: flex; flex-direction: column; padding: 7px 9px; border: 1px solid var(--line2); border-radius: 8px; background: var(--panel); min-width: 0 }
+.coupgrid > div > span { font-size: 11.5px } .coupgrid b { font-size: 16px } .coupgrid small { font-size: 11px }
+.coupdiv { display: flex; flex-direction: column; gap: 2px; font-size: 13px; border-top: 1px dashed var(--line); padding-top: 8px }
+tr.coupcoming td { background: color-mix(in srgb, var(--amber-soft) 50%, transparent); font-style: italic }
+@media (max-width: 760px) {
+  .coupgrid { grid-template-columns: 1fr 1fr }
+  .cotip { font-size: 12px; padding: 8px 10px; left: 0 !important; right: 0; transform: none; width: auto; max-width: none }
+  .coupdate { font-size: 17px }
+}
+
+/* phone: the chart header scrolls sideways so Analyse, Company and Add are always reachable */
+@media (max-width: 760px) { .tabs2 { overflow-x: auto !important; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch } .tabs2::-webkit-scrollbar { display: none } .tabs2 > * { flex-shrink: 0 } }
+
+/* trend and action */
+.costance { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); border-left-width: 5px; background: var(--panel2) }
+.costance b { font-size: 19px } .costance span:last-child { font-size: 13px }
+.costance.buy { border-left-color: var(--up) } .costance.buy b { color: var(--up) }
+.costance.sell { border-left-color: var(--down) } .costance.sell b { color: var(--down) }
+.costance.watch { border-left-color: var(--amber) } .costance.watch b { color: var(--amber) }
+.cotrends { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.cotrends > div { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); min-width: 0 }
+.cotrends > div > span:first-child { font-size: 11.5px } .cotrends b { font-size: 16px } .cotrends small { font-size: 12px; line-height: 1.35 }
+.cotrendnote { font-size: 12.5px }
+@media (max-width: 760px) { .cotrends { grid-template-columns: 1fr } }
+
+.cobox .anbody > * { flex-shrink: 0 }
+.cotrends .anbadge { align-self: flex-start; line-height: 1.5; height: auto }
+/* a WAIT badge carries the class 'watch', which the watchlist itself uses (flex: 1): keep the badge its own small size */
+.badge.watch, .anbadge.watch { flex: none; overflow: visible; min-height: 0 }
+
+/* Results page */
+.reswk { margin: 18px 0 8px; font-size: 14px; font-weight: 700; }
+.reswk .muted { font-weight: 400; }

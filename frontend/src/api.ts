@@ -97,11 +97,13 @@ export const api = {
   chartEvents: (s: string) => req<ChartEvents>(`/api/stocks/${encodeURIComponent(s)}/chart-events`),
   quotes: (symbols: string[]) => req<{ quotes: Quote[] }>(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`),
   analysis: (s: string) => req<Analysis>(`/api/stocks/${encodeURIComponent(s)}/signals`),
+  company: (s: string) => req<Company>(`/api/stocks/${encodeURIComponent(s)}/company`),
   ratings: () => req<RatingsResp>('/api/ratings'),
   stockRatings: (s: string) => req<StockRatings>(`/api/stocks/${encodeURIComponent(s)}/ratings`),
   news: (s: string) => req<NewsResp>(`/api/stocks/${encodeURIComponent(s)}/news`),
   ideas: () => req<Idea[]>('/api/ideas'),
   ipos: () => req<IpoResp>('/api/ipos'),
+  results: (month: string) => req<ResultsResp>(`/api/results?month=${month}`),
   whoTraded: (symbol: string, date: string) => req<WhoTraded>(`/api/stocks/${encodeURIComponent(symbol)}/who-traded?date=${date}`),
   newOpportunities: () => req<NewOpp[]>('/api/new-opportunities'),
   fiiDeals: (who: 'fii' | 'dii' = 'fii') => req<FiiDeals>(`/api/fii-deals?who=${who}`),
@@ -298,7 +300,7 @@ export interface HomeItem { symbol: string; name: string; unit: string; ok: bool
 export interface HomeGroup { id: string; title: string; note?: string; items: HomeItem[] }
 export interface ChartEvents {
   currency: string; dividends: { date: string; amount: number | null; future: boolean; estimate?: boolean }[]
-  results: { date: string; future: boolean; eps?: number | null; estimate?: number | null; surprise?: number | null }[]
+  results: { date: string; future: boolean; dividend_meeting?: boolean; eps?: number | null; estimate?: number | null; surprise?: number | null }[]
   splits: { date: string; ratio: number; text: string }[]
 }
 export interface BrokersInfo { active: string | null; brokers: BrokerStatus[] }
@@ -352,3 +354,31 @@ export interface FiiDeals { days: { date: string; rows: FiiDeal[] }[] }
 export interface BrokerCall { broker: string; rating: 'Buy' | 'Hold' | 'Sell'; action: string | null; target: number | null; upside: number | null; symbol: string | null; name?: string | null; roundup?: boolean; also?: number; title: string; source: string; link: string; published: string }
 export interface RatingsResp { items: BrokerCall[]; brokers: string[] }
 export interface StockRatings { items: BrokerCall[]; counts: { Buy: number; Hold: number; Sell: number }; avg_target: number | null; avg_upside: number | null }
+
+export interface CompanyYear { year: number; revenue: number | null; net_income: number | null; operating_income: number | null; ebitda: number | null; debt: number | null; equity: number | null; ocf: number | null; fcf: number | null; net_margin: number | null }
+export interface Slice { name: string; value: number }
+export interface Company {
+  symbol: string; name: string; currency_unit: string
+  profile: { summary: string; city: string | null; state: string | null; country: string | null; sector: string | null; industry: string | null; employees: number | null; website: string | null; founded: number | null; officers: { name: string; title: string }[] }
+  quarterly: { rows: { label: string; end: string; short: string; qn: number | null; span: string; upcoming: boolean; missing: boolean; revenue: number | null; net_income: number | null; op_margin: number | null; net_margin: number | null; rev_yoy: number | null; profit_yoy: number | null; rev_qoq: number | null; profit_qoq: number | null }[]; ytd: { fy: string; quarters: number; of: number; revenue: number; net_income: number; rev_yoy?: number | null; profit_yoy?: number | null } | null; notes: string[]; upcoming: Upcoming | null } | null
+  holders: Slice[] | null; years: CompanyYear[]; sales_split: Slice[] | null; capital: Slice[] | null; outlook: string[]
+  metrics: { revenue_cagr: number | null; profit_cagr: number | null; ebitda_cagr: number | null; span_years: number; net_margin: number | null; roe: number | null; debt_to_equity: number | null; ocf_to_profit: number | null; pe: number | null; market_cap: number | null; dividend_yield: number | null; financial?: boolean }
+  rating: { score: number | null; label: string; verdict: 'good' | 'average' | 'bad' | 'unknown'; factors: { name: string; weight: number; score: number; text: string }[] }
+}
+
+export interface Upcoming {
+  date: string | null; days: number | null; source: 'calendar' | 'rule' | null; quarter_end: string; currency: string
+  eps: { avg: number | null; low: number | null; high: number | null }; revenue: { avg: number | null; low: number | null; high: number | null }
+  profit_estimate: number | null; eps_year_ago?: number | null; eps_growth?: number | null; analysts?: number | null; rev_year_ago?: number | null; rev_growth?: number | null
+  dividend: { annual_rate: number | null; yield_pct: number | null; payout_pct: number | null; history: { date: string; amount: number }[]; next_ex_date: string | null; next_pay_date: string | null }
+}
+
+export interface ResultRow {
+  code: string; symbol: string; name: string; sector: string; nifty200: boolean; date: string; weekday: string; days: number
+  status: 'confirmed' | 'tentative'; purpose: string; dividend_flag: boolean; loaded: boolean
+  quarter: { qn: number; label: string; span: string; end: string }
+  eps: { avg: number | null; low: number | null; high: number | null } | null
+  revenue_cr: { avg: number | null; low: number | null; high: number | null } | null
+  dividend: { rate: number | null; yield_pct: number | null; ex_date: string | null }
+}
+export interface ResultsResp { month: string; rows: ResultRow[]; pending: number; error: string; as_of: string; source: string }

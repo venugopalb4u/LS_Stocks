@@ -40,6 +40,8 @@ Written for someone opening the app for the first time.
 30. [Ranking and Sectors: Analysis filter, Adv filter and Compare](#35-ranking-and-sectors-analysis-filter-adv-filter-and-compare)
 31. [Adding to a watchlist and favourites](#36-adding-to-a-watchlist-and-favourites)
 32. [Price reminders and the Ratings page](#37-price-reminders-and-the-ratings-page)
+33. [Company: who owns it, results, rating and growth path](#38-company-who-owns-it-results-rating-and-growth-path)
+34. [Results: quarterly results this month and next](#39-results-quarterly-results-this-month-and-next)
 
 ---
 
@@ -1028,3 +1030,25 @@ The tag is clickable on daily charts only (not intraday or weekly bars). The loo
 - **Price reminder.** The bell next to a chart (and in a popup) opens **Price reminder**: enter a price, add a note if you wish, and press save. When the stock reaches it, the reminder appears under **Alerts** on the Home page. Delete a reminder with its **×**.
 - **Ratings** (right-hand menu) lists recent brokerage calls (Buy, Hold, Sell, with the target and the upside) read from news headlines, for the stocks in your lists and, per stock, in a **Ratings** tab. Add a stock with **+** or star it right from the list.
 
+---
+
+## 38. Company: who owns it, results, rating and growth path
+
+Next to **Analyse** (above the chart and in every chart popup) the **Company** button opens a report on the business behind the share. It is shown for shares (NSE, BSE and US), not for indices, currencies or commodities.
+
+- **About:** head office (city, state, country), the year it started, sector and industry, employees, market value, website, **what the company does**, a pie of **who owns it** (promoters and insiders, institutions, public) and the senior management.
+- **Sales, profit and debt:** the last three years as bar graphs (sales against net profit, debt against shareholders' equity), the **CAGR** (steady yearly growth) of sales and profit, the profit margin and debt to equity, pies of **where each 100 of sales went** and **how the company is funded**, and a table of the yearly figures. Amounts are in ₹ crore for Indian companies.
+- **Quarterly results:** the **financial year so far** (how many of its four quarters are reported, sales and profit to date, and the change on the same quarters last year), a graph of sales against net profit for the latest five quarters, and a table with sales, profit, operating margin and growth against the same quarter a year earlier (**YoY**) and against the quarter before (**QoQ**), with a short read of the trend. The graph labels each bar **Q1 to Q4** with its months, and the **next, unreported quarter** is drawn as a hollow bar with a **Next result** card: the tentative result date and days to go, what analysts expect (EPS with its range, sales, an approximate profit), the number of analysts, and the dividend picture (last payouts, yield, any announced ex-date). **Hover a bar (tap on a phone)** for the same details of any quarter. Yahoo sometimes skips a quarter; then the comparison shows *no year-ago figure*. For US companies the "year so far" card is left out because each company's year ends in a different month.
+- **Rating and growth path:** a score out of 100 and a verdict (**Good**, **Average** or **Weak performer**) built from sales growth, profit growth, profit margin, return on equity, debt and cash flow, with the reason for every line, then a **Trend and action** block (the **current trend** from the daily chart, the **swing trend** over days to weeks, the **long-term trend** over months to years, and one **overall stance** such as *Buy on pull-back / Accumulate*, *Hold*, *Reduce on rallies* or *Avoid*, which combines the business rating with the chart; the buy / hold calls are part of full access, education accounts see the plain trend only), followed by a short written **growth path** (is profit growing faster than sales, how the latest year compares, how heavy the debt is, what the price already expects).
+
+The rating and the growth path are written automatically by fixed rules from the company's reported annual figures (Yahoo Finance): the same numbers always give the same words. It is **not** a language-model opinion and it describes the past, not the future. For banks and lenders, debt, sales and margin are not comparable and are left out of the rating. Figures are cached for a day. Not financial advice.
+
+## 39. Results: quarterly results this month and next
+
+**Results** (second menu item after IPOs, Indian market only) lists the companies announcing quarterly results in **This month** or **Next month**, grouped **week by week**. Each card shows the announcement date and weekday, the quarter it covers (for example Q3 FY 2026-27, Oct–Dec 2026), the **expected EPS** (with the lowest and highest analyst estimate), the **expected sales**, and the **dividend** (last year's amount, the yield and the last ex-dividend date). A **Dividend on agenda** tag shows when the board meeting lists a dividend.
+
+A date is **Confirmed** when the company has told NSE its board-meeting date, and **Tentative** when it is only Yahoo's estimate. NSE lists a meeting only after the company announces it (usually one to two weeks ahead), so next month fills in as it comes closer. Expectations cover Nifty 200 companies only.
+
+The page has the same three tools as Trade ideas: **Analysis filter** (sort by date, A to Z, expected EPS or dividend yield, and the structure chips HH / HL), **Compare** (tick 2 or 3 companies) and **Adv filter** (confirmed or tentative, Nifty 200 or all companies, dividend, expectation, sector). **View chart** opens the chart; the add button puts the share in the active watchlist.
+
+Estimates are often missed and dates can move. Not financial advice.

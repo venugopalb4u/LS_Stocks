@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   portfolio: 'M4 8h16v12H4zM9 8V5h6v3M4 13h16',
   plus: 'M12 5v14M5 12h14',
   spike: 'M4 20V11M9 20V4M14 20v-9M19 20V7',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h2M12 14h2M8 17h2',
   ipo: 'M5 21V4M5 4h11l-2 4 2 4H5M9 17h10M9 21h10',
   star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9z',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
@@ -31,6 +32,7 @@ const P: Record<string, string> = {
   eraser: 'M4 17l9-11 7 6-6 7H8zM9 21h11',
   candles: 'M7 4v3M7 17v3M5 7h4v10H5zM17 3v4M17 15v5M15 7h4v8h-4z',
   linechart: 'M3 17l5-6 4 3 8-9',
+  building: 'M4 21V4h10v17M14 9h6v12M8 8h2M8 12h2M8 16h2M3 21h18',
   help: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 114 2c-.8.6-1.5 1-1.5 2M12 17v.01',
 }
 

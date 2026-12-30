@@ -493,6 +493,7 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
         list.push({ ...at, kind: 'R', future: r.future, html: `<h4>${r.future ? 'Results expected' : 'Results announced'}</h4>` + line(r.future ? 'Expected date' : 'Date', `${nice(r.date)}${r.future ? ` (${inDays(r.date)})` : ''}`)
           + (r.estimate !== null && r.estimate !== undefined ? line('Analysts expect (EPS)', money(r.estimate)) : '')
           + (r.eps !== null && r.eps !== undefined ? line('Reported (EPS)', `${money(r.eps)}${beat ? `, ${beat}` : ''}`) : '')
+          + (r.dividend_meeting ? line('Board agenda', 'Dividend considered') : '')
           + (r.future ? '<p>The date can still change until the company confirms it. Prices often move sharply on results day.</p>' : '') })
       }
       for (const s of events.splits) {

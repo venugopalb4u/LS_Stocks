@@ -12,6 +12,8 @@ export const isCurrency = (s: string) => s.endsWith('=X') || s === 'DX-Y.NYB'
 export const isUs = (s: string) => /^[A-Z0-9]{1,6}(-[A-Z0-9]{1,2})?$/.test(s)
 /** Anything that is not an NSE stock: no NSE option chain, no portfolio entry, charts that update outside NSE hours. */
 export const offNse = (s: string) => s.endsWith('=F') || s.startsWith('MCX:') || isCurrency(s) || isUs(s)
+/** shares have a company behind them; indices, currencies, futures and MCX contracts do not */
+export const hasCompany = (s: string) => !s.startsWith('^') && !s.startsWith('MCX:') && !s.endsWith('=F') && !isCurrency(s)
 export const exchangeOf = (s: string) => (s.startsWith('MCX:') ? 'MCX' : isCurrency(s) ? 'Currency' : s.endsWith('=F') ? 'Futures' : isUs(s) ? 'US' : s.endsWith('.BO') ? 'BSE' : 'NSE')
 export const cls = (n?: number | null) => (n === undefined || n === null || n === 0 ? '' : n > 0 ? 'up' : 'down')
 export const pct = (n?: number | null) => (n === undefined || n === null ? '–' : `${n > 0 ? '+' : ''}${n.toFixed(2)}%`)

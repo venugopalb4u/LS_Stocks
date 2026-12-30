@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from concurrent.futures import ThreadPoolExecutor
 
+from . import company as company_mod
 from . import events as events_mod
 from . import indicators, lesson, market, news as news_mod, sectors
 from . import alerts as alerts_mod, auth, backtest, brokers, home as home_mod, mcx as mcx_mod, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
@@ -48,7 +49,7 @@ ENDED_OK = {"/api/auth/me", "/api/auth/profile", "/api/auth/password", "/api/aut
 
 
 # what an education account may not call: everything that gives a verdict, levels to act on, or a list of picks
-EDU_BLOCKED = re.compile(r"^/api/(signals|ideas|ipos|analysis|backtest|options-signals|portfolio/plan|alerts/(scan|digest)|"
+EDU_BLOCKED = re.compile(r"^/api/(signals|ideas|ipos|results|analysis|backtest|options-signals|portfolio/plan|alerts/(scan|digest)|"
                          r"new-opportunities(/.*)?|stocks/[^/]+/signals)/?$")
 
 
@@ -552,6 +553,12 @@ def stock_events(symbol: str):
     return events_mod.fetch_events(symbol.upper())
 
 
+@app.get("/api/stocks/{symbol}/company")
+def stock_company(symbol: str):
+    """Profile, shareholding, three years of results, rating and growth read for the Company popup."""
+    return company_mod.get_company(symbol.upper())
+
+
 @app.get("/api/stocks/{symbol}/sector")
 def stock_sector(symbol: str):
     return sectors.stock_vs_sector(symbol.upper())
@@ -612,6 +619,16 @@ def trade_ideas(request: Request):
     mine = set(_watch_symbols(_me(request)))
     from . import newopps
     return [{**c, "swing": newopps.swing_view(c["symbol"]), "in_watchlist": c["symbol"] in mine} for c in ideas_mod.scan()]
+
+
+@app.get("/api/results")
+def results_calendar(month: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
+    """Quarterly results due in a month: NSE-confirmed dates, tentative ones from Yahoo, expectations and dividends."""
+    from . import results
+    try:
+        return results.snapshot(month)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
 
 
 @app.get("/api/ipos")

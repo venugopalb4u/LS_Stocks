@@ -1,4 +1,5 @@
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -202,6 +203,9 @@ def init_db() -> None:
         if s.query(WatchList).count() == 0 and s.query(User).count() == 0:
             _seed_lists(s, "")
             s.commit()
+        # repeated List 1 / 2 / 3 (see ensure_lists) are folded into the first of each name
+        if dedupe_lists(s):
+            s.commit()
         # an old database: any stock that is in no list goes to the first shared list
         first = s.query(WatchList).filter(WatchList.user == "").order_by(WatchList.id).first()
         if first:
@@ -246,12 +250,39 @@ def _seed_lists(s: Session, user: str, market: str = "in") -> None:
         s.add(WatchMember(list_id=lists[0].id, symbol=sym))
 
 
+_seed_lock = threading.Lock()
+
+
 def ensure_lists(user: str, market: str = "in") -> None:
-    """Give an account its lists the first time it needs them (Indian ones, and US ones when the US page is first opened)."""
-    with Session(engine) as s:
+    """Give an account its lists the first time it needs them (Indian ones, and US ones when the US page is first opened).
+    The page asks for its lists with several requests at once; without the lock each of them saw "no lists yet" and seeded
+    its own List 1 to 3, which is how the same names ended up repeated in the watchlist tabs."""
+    with _seed_lock, Session(engine) as s:
         if s.query(WatchList).filter(WatchList.user == user, WatchList.market == market).count() == 0:
             _seed_lists(s, user, market)
             s.commit()
+
+
+def dedupe_lists(s: Session) -> int:
+    """Lists of one account and market must have different names (the app enforces it), so two with the same name are an accident.
+    Keep the oldest, move any stocks the others held into it, and remove the rest. Returns how many were removed."""
+    seen: dict[tuple, int] = {}
+    gone = 0
+    for lst in s.query(WatchList).order_by(WatchList.id).all():
+        key = (lst.user, lst.market, " ".join(lst.name.split()).lower())
+        keep = seen.setdefault(key, lst.id)
+        if keep == lst.id:
+            continue
+        have = {m.symbol for m in s.query(WatchMember).filter(WatchMember.list_id == keep)}
+        for m in s.query(WatchMember).filter(WatchMember.list_id == lst.id).all():
+            if m.symbol not in have:
+                s.add(WatchMember(list_id=keep, symbol=m.symbol))
+                have.add(m.symbol)
+        s.query(WatchMember).filter(WatchMember.list_id == lst.id).delete()
+        s.delete(lst)
+        gone += 1
+    s.flush()
+    return gone
 
 
 def user_symbols(s: Session, user: str, market: str = "in") -> list[str]:

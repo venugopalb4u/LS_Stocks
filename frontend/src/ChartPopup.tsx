@@ -8,9 +8,10 @@ import ChartPane from './ChartPane'
 import PriceAlertButton from './PriceAlertButton'
 import StockListMenu from './StockListMenu'
 import AnalyseButton from './AnalyseButton'
+import CompanyButton from './CompanyButton'
 import type { Theme } from './theme'
 import { useDrag } from './useDrag'
-import { offNse, short } from './util'
+import { hasCompany, offNse, short } from './util'
 
 // the window always opens sized to the browser (about 94% wide, 90% tall, centred), so it never needs adjusting
 // the app is scaled up on big monitors (see App.css), so work in the scaled units
@@ -91,6 +92,7 @@ export default function ChartPopup({ symbol: first, header, actions, levels, sta
           {same && header}
           <div className="grow" />
           {!offNse(symbol) && !symbol.startsWith('^') && <AnalyseButton symbol={symbol} className="idbtn" />}
+          {hasCompany(symbol) && <CompanyButton symbol={symbol} className="idbtn" />}
           <StockListMenu symbol={symbol} />
           <PriceAlertButton symbol={symbol} className="iconbtn sm" />
           {same && actions}

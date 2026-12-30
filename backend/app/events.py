@@ -112,6 +112,33 @@ def chart_events(symbol: str) -> dict:
                         results.append({"date": d.isoformat(), "future": True})
             except Exception:  # noqa: BLE001
                 pass
+        if symbol.endswith(".NS"):
+            # NSE's own board-meeting record: the exact dates results were (or will be) announced, past included. Yahoo's earnings
+            # dates are often missing or a day off for Indian shares, so NSE's date wins when both name the same result.
+            try:
+                from .ipos import _nse
+                code = symbol[:-3]
+                seen: dict[str, str] = {}
+                for m in _nse(f"corporate-board-meetings?index=equities&symbol={code}") or []:
+                    txt = str(m.get("bm_purpose") or "")
+                    if "financial result" not in txt.lower():
+                        continue
+                    try:
+                        d = datetime.strptime(str(m.get("bm_date")), "%d-%b-%Y").date()
+                    except ValueError:
+                        continue
+                    if d >= back and d.isoformat() not in seen:
+                        seen[d.isoformat()] = "dividend" if "dividend" in txt.lower() else ""
+                for iso, div in seen.items():
+                    d = date.fromisoformat(iso)
+                    near = next((r for r in results if abs((date.fromisoformat(r["date"]) - d).days) <= 4), None)
+                    if near:
+                        near["date"], near["future"] = iso, d >= today and near.get("eps") is None
+                        near["dividend_meeting"] = bool(div)
+                    else:
+                        results.append({"date": iso, "future": d >= today, "dividend_meeting": bool(div)})
+            except Exception:  # noqa: BLE001
+                pass
         try:
             for ts, ratio in t.splits.items():
                 if ts.date() >= back and float(ratio) > 0 and float(ratio) != 1:

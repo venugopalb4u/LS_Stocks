@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, type PriceAlert } from './api'
 import { useBackClose } from './backNav'
@@ -43,6 +43,21 @@ export default function PriceAlertButton({ symbol, className = 'tbtn', label = f
   const [busy, setBusy] = useState(false)
   const cur = isUs(symbol) ? '$' : '₹'
   useBackClose(open, () => setOpen(false))
+  // the window can be dragged by its title bar (offset from the centred spot; it starts centred each time)
+  const [off, setOff] = useState({ x: 0, y: 0 })
+  const dragFrom = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
+  useEffect(() => { if (open) setOff({ x: 0, y: 0 }) }, [open])
+  const headDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    dragFrom.current = { x: e.clientX, y: e.clientY, ox: off.x, oy: off.y }
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  }
+  const headMove = (e: React.PointerEvent) => {
+    const d = dragFrom.current; if (!d) return
+    const lim = { x: window.innerWidth / 2 - 60, y: window.innerHeight / 2 - 30 }
+    setOff({ x: Math.max(-lim.x, Math.min(lim.x, d.ox + e.clientX - d.x)), y: Math.max(-lim.y, Math.min(lim.y, d.oy + e.clientY - d.y)) })
+  }
+  const headUp = () => { dragFrom.current = null }
 
   const reload = () => api.priceAlerts().then((r) => { const m = r.filter((a) => a.symbol === symbol); setMine(m); setCount(m.filter((a) => a.status === 'active').length) }).catch(() => {})
   useEffect(() => { setOpen(false); setMine([]); setCount(0); reload() }, [symbol]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -109,8 +124,8 @@ export default function PriceAlertButton({ symbol, className = 'tbtn', label = f
       </button>
       {open && createPortal(
         <div className="modalback" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) setOpen(false) }}>
-          <div className="modalbox pabox" role="dialog" aria-label="Price reminder" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="modalhead"><b>Price reminder · {short(symbol)}</b><button className="iconbtn sm" title="Close" onClick={() => setOpen(false)}>×</button></div>
+          <div className="modalbox pabox" role="dialog" aria-label="Price reminder" style={{ transform: `translate(${off.x}px, ${off.y}px)` }} onPointerDown={(e) => e.stopPropagation()}>
+            <div className="modalhead" style={{ cursor: 'move', touchAction: 'none', userSelect: 'none' }} title="Drag to move" onPointerDown={headDown} onPointerMove={headMove} onPointerUp={headUp} onPointerCancel={headUp}><b>Price reminder · {short(symbol)}</b><button className="iconbtn sm" title="Close" onClick={() => setOpen(false)}>×</button></div>
             <div className="pabody">
               {now !== undefined && <div className="muted">Price now {cur}{fmt(now)}</div>}
               <div className="pamode" role="group" aria-label="What the reminder is for">
