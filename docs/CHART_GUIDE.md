@@ -962,7 +962,7 @@ Next to the day / night icon in the top bar (and on the sign-in page) is a **glo
 
 ## 32. Volume spikes page
 
-**Volume spikes** (second item in the right-hand menu) shows **where the volume is**: stocks trading at least **2× their usual volume**, and the large deals by big institutions.
+**Volume spikes** (third item in the right-hand menu) shows **where the volume is**: stocks trading at least **2× their usual volume**, and the large deals by big institutions.
 
 - **Volume spikes.** Choose **All 4 days, Today, 1 day ago, 2 days ago** or **3 days ago**, and **All / Buy volume / Sell volume**. *Buy volume* is a spike on a green (rising) day, where buyers were in control; *sell volume* is a spike on a red day. Each card shows the price, the change and the multiple, for example **11.1× buy volume**.
 - **NSE and BSE.** The same company can appear twice, once for each exchange, with a slightly different price. The card now says **NSE** or **BSE** beside the name.

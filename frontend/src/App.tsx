@@ -310,6 +310,7 @@ export default function App() {
 
   const allRail: { id: string; icon: Parameters<typeof Icon>[0]['name']; label: string; on: boolean; go: () => void; badge?: number }[] = [
     { id: 'home', icon: 'home', label: 'Home', on: view === 'home', go: () => setView('home') },
+    { id: 'ipo', icon: 'ipo', label: 'IPOs', on: view === 'ipo', go: () => setView('ipo') },
     { id: 'spikes', icon: 'spike', label: 'Volume spikes', on: view === 'spikes', go: () => setView('spikes') },
     { id: 'watch', icon: 'watch', label: 'Watchlist', on: showWatch, go: () => setShowWatch(!showWatch) },
     { id: 'chart', icon: 'chart', label: 'Chart', on: view === 'chart' && tab === 'chart' && mkt === 'in', go: () => { setMkt('in'); setView('chart'); setTab('chart') } },
@@ -318,7 +319,6 @@ export default function App() {
     { id: 'portfolio', icon: 'portfolio', label: 'Portfolio', on: view === 'portfolio', go: () => { setBuyFor(null); setView('portfolio') } },
     { id: 'newopp', icon: 'plus', label: 'New opportunity', on: view === 'newopp', go: () => setView('newopp') },
     { id: 'ideas', icon: 'ideas', label: 'Trade ideas', on: view === 'ideas', go: () => setView('ideas') },
-    { id: 'ipo', icon: 'ipo', label: 'IPOs', on: view === 'ipo', go: () => setView('ipo') },
     { id: 'opps', icon: 'target', label: 'Ranking', on: view === 'opps', go: () => setView('opps') },
     { id: 'ratings', icon: 'star', label: 'Ratings', on: view === 'ratings', go: () => setView('ratings') },
     { id: 'sectors', icon: 'sectors', label: 'Sectors', on: view === 'sectors', go: () => setView('sectors') },
