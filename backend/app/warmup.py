@@ -6,8 +6,8 @@ log = logging.getLogger("warmup")
 
 
 def _once() -> None:
-    from . import fiideals, newopps, ratings
-    for name, fn in (("scan", lambda: newopps.scan([])), ("deals", fiideals.deals), ("ratings", ratings.latest)):
+    from . import fiideals, newopps, pulse, ratings
+    for name, fn in (("scan", lambda: newopps.scan([])), ("deals", fiideals.deals), ("ratings", ratings.latest), ("flows", pulse.record_flows)):
         try:
             fn()
         except Exception:  # noqa: BLE001 - one source failing must not stop the others

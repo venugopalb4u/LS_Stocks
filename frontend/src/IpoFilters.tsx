@@ -5,18 +5,25 @@ import { Chips } from './FilterUi'
 import { useDrag } from './useDrag'
 import { scale, useWinMode, WinButtons } from './winMode'
 
-export type Period = 'month' | '3m' | '6m' | '12m'
-export const PERIODS: [Period, string][] = [['month', 'Current month'], ['3m', 'Last 3 months'], ['6m', 'Last 6 months'], ['12m', 'Last 12 months']]
+export type Period = 'month' | 'next' | '3m' | '6m' | '12m'
+export const PERIODS: [Period, string][] = [['month', 'Current month'], ['3m', 'Last 3 months'], ['6m', 'Last 6 months'], ['12m', 'Last 12 months'], ['next', 'Next month']]
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 /** The first day a period reaches back to (an IPO still to come is always inside it). */
 export function periodStart(p: Period, today = new Date()): string {
+  if (p === 'next') return iso(new Date(today.getFullYear(), today.getMonth() + 1, 1))
   if (p === 'month') return iso(new Date(today.getFullYear(), today.getMonth(), 1))
   return iso(new Date(today.getFullYear(), today.getMonth() - (p === '3m' ? 3 : p === '6m' ? 6 : 12), today.getDate()))
 }
 /** The date that places an IPO in time: when it opens, closes or listed. */
 export const keyDate = (r: Ipo): string => (r.status === 'listed' ? r.listing : r.status === 'closed' ? r.close : r.open) ?? ''
-export const inPeriod = (r: Ipo, p: Period) => keyDate(r) >= periodStart(p)
+/** The last day a period reaches: the current and next month stop at their month end; the others run on (an IPO still to come is always inside them). */
+const periodEnd = (p: Period, today = new Date()): string => (p === 'month' ? iso(new Date(today.getFullYear(), today.getMonth() + 1, 0)) : p === 'next' ? iso(new Date(today.getFullYear(), today.getMonth() + 2, 0)) : '9999-12-31')
+export const inPeriod = (r: Ipo, p: Period) => {
+  const within = (d: string) => d >= periodStart(p) && d <= periodEnd(p)
+  // an issue that closed this month but lists next month belongs to next month too (it is still to list)
+  return within(keyDate(r)) || (p === 'next' && r.status === 'closed' && !!r.listing_est && within(r.listing_est))
+}
 
 export interface IpoFilter {
   board: 'All' | 'Mainboard' | 'SME'; kind: 'any' | 'fresh' | 'ofs'

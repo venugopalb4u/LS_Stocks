@@ -69,6 +69,7 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   watchlist: (market = 'in') => req<WatchItem[]>(`/api/watchlist?market=${market}`),
+  pulse: () => req<Pulse>('/api/market-pulse'),
   home: () => req<{ groups: HomeGroup[] }>('/api/home'),
   add: (symbol: string, listId?: number, market = 'in') =>
     req<{ symbol: string }>('/api/watchlist', {
@@ -382,3 +383,12 @@ export interface ResultRow {
   dividend: { rate: number | null; yield_pct: number | null; ex_date: string | null }
 }
 export interface ResultsResp { month: string; rows: ResultRow[]; pending: number; error: string; as_of: string; source: string }
+
+export interface FlowDay { date: string; buy: number | null; sell: number | null; net: number | null }
+export interface Pulse {
+  as_of: string
+  session: { tomorrow: string; weekday: string; open: boolean; reason: string; next_open: string; next_open_weekday: string }
+  nifty: { date: string; open: number; high: number; low: number; close: number; change: number | null; change_pct: number | null }[]
+  fii: { days: FlowDay[]; total: number; wanted: number }
+  dii: { days: FlowDay[]; total: number; wanted: number }
+}

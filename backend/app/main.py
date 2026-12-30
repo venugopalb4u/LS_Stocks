@@ -631,6 +631,16 @@ def results_calendar(month: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
         raise HTTPException(502, str(e))
 
 
+@app.get("/api/market-pulse")
+def market_pulse():
+    """Home page strip: market open tomorrow?, the last two Nifty sessions, FII (5 days) and DII (3 days) net buying / selling."""
+    from . import pulse
+    try:
+        return pulse.snapshot()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, str(e))
+
+
 @app.get("/api/ipos")
 def ipo_list():
     """IPOs open now, upcoming, waiting to list, and listed in the last year with their listing gain and return since. Subscribers and admins only."""

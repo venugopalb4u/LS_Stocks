@@ -1,3 +1,4 @@
+import PulseStrip from './PulseStrip'
 import { Fragment, useEffect, useRef, useState, type Dispatch, type SetStateAction, type MutableRefObject } from 'react'
 import { useBackClose } from './backNav'
 import { api, type Candles, type HomeGroup, type FiiDeal, type FiiDeals, type HomeItem, type NewOpp, type PriceAlert, type Quote } from './api'
@@ -316,10 +317,10 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
             ))}
           </div>
         </section>
-        {g.id === 'currencies' && <>{alertsSection}{recentSection}</>}
+        {g.id === 'currencies' && <>{mode === 'home' && <PulseStrip />}{alertsSection}{recentSection}</>}
         </Fragment>
       ))}
-      {mode === 'home' && (!groups || !groups.some((g) => g.id === 'currencies')) && <>{alertsSection}{recentSection}</>}
+      {mode === 'home' && (!groups || !groups.some((g) => g.id === 'currencies')) && <><PulseStrip />{alertsSection}{recentSection}</>}
       {mode === 'spikes' && <>{spikeSection}{dealsSection('fii', fiiD)}{dealsSection('dii', diiD)}</>}
       {allOpen && (
         <div className="modalback" onClick={() => setAllOpen(false)}>

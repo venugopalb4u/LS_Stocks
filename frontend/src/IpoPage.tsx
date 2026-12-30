@@ -233,10 +233,11 @@ function IpoList({ onAdded, listId, listName, theme, marketOpen, cache }: Props)
       {err && <div className="banner">{err}</div>}
       {data && data.pending > 0 && <div className="muted">Looking up prices and subscription for {data.pending} IPO{data.pending === 1 ? '' : 's'}… they fill in over a minute.</div>}
       {!data && !err && <div className="muted pad">Loading IPOs from NSE…</div>}
+      {data && period === 'next' && base.every((r) => r.status === 'listed') && <div className="muted">NSE has not announced any IPO for next month yet. Issues appear here once NSE lists them, usually a few days before they open; the ones that close this month and list next month show under Listing soon.</div>}
       {data && list.length === 0 && (
         <div className="muted pad">No {TABS.find(([k]) => k === active)![1].toLowerCase()} IPOs {labels.length || aCount ? 'match the filters' : `in ${period_label}`}.
           {(labels.length > 0 || aCount > 0) && <> <button className="linklike" onClick={resetFilters}>Clear filters</button></>}
-          {labels.length === 0 && aCount === 0 && period === 'month' && <> <button className="linklike" onClick={() => setPeriod('3m')}>Show the last 3 months</button></>}
+          {labels.length === 0 && aCount === 0 && (period === 'month' || period === 'next') && <> <button className="linklike" onClick={() => setPeriod('3m')}>Show the last 3 months</button></>}
         </div>
       )}
       <div className="idgrid">
