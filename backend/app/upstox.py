@@ -191,6 +191,21 @@ def instrument_key(symbol: str) -> str | None:
     return None
 
 
+def nse_symbol_for_bse(code: str) -> str | None:
+    """A BSE scrip code/name (OLECTRA) -> the NSE symbol of the same company (matched by ISIN), or None when it is BSE-only."""
+    try:
+        ins = _load_instruments()
+    except Exception:  # noqa: BLE001
+        return None
+    isin = next((r["isin"] for r in ins["bse_rows"] if r["symbol"] == code.upper()), "")
+    if not isin:
+        return None
+    for sym, key in ins["eq"].items():
+        if key.endswith("|" + isin):
+            return sym
+    return None
+
+
 # ---------------------------------------------------------------- market data
 def parse_quotes(payload: dict, key_to_symbol: dict) -> list[dict]:
     out = []

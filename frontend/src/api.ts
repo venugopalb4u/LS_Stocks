@@ -102,6 +102,7 @@ export const api = {
   news: (s: string) => req<NewsResp>(`/api/stocks/${encodeURIComponent(s)}/news`),
   ideas: () => req<Idea[]>('/api/ideas'),
   ipos: () => req<IpoResp>('/api/ipos'),
+  whoTraded: (symbol: string, date: string) => req<WhoTraded>(`/api/stocks/${encodeURIComponent(symbol)}/who-traded?date=${date}`),
   newOpportunities: () => req<NewOpp[]>('/api/new-opportunities'),
   fiiDeals: (who: 'fii' | 'dii' = 'fii') => req<FiiDeals>(`/api/fii-deals?who=${who}`),
   newOppNews: (symbols: string[]) => req<Record<string, NewsInfo>>(`/api/new-opportunities/news?symbols=${encodeURIComponent(symbols.join(','))}`),
@@ -162,6 +163,16 @@ export interface SectorInfo {
 export interface Analysis {
   symbol: string; name: string; swing: Signal; long_term: Signal
   news: { score: number; label: string; count: number }; events: EventItem[]; sector: SectorInfo
+}
+/** Who was behind a day's volume, as far as NSE says (see whotraded.py). */
+export interface WhoTraded {
+  via_nse?: string
+  symbol: string; code: string; date: string; lean: 'none' | 'churn' | 'transfer' | 'buying' | 'selling' | 'mixed'; lean_text: string; notes: string[]
+  clients: { client: string; kind: 'fii' | 'dii' | 'trading' | 'other'; churn: boolean; deal: string; buy_qty: number; sell_qty: number; net_qty: number
+    buy_avg: number | null; sell_avg: number | null; net_cr: number; gross_cr: number }[]
+  facts: { volume: number | null; avg_volume?: number | null; ratio: number | null; change_pct: number | null; close: number | null; deliv_pct: number | null; trades: number | null }
+  news: { date: string; title: string; text: string }[]
+  holding: { quarter: string; promoter: number; public: number | null; promoter_change: number | null } | null
 }
 export type IpoStatus = 'open' | 'upcoming' | 'closed' | 'listed'
 export type IpoCall = 'strong' | 'dip' | 'below' | 'steady'

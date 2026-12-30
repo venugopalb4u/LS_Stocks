@@ -61,6 +61,7 @@ interface Props {
   ind: IndSettings
   onInd: (p: Partial<IndSettings>) => void
   onHover?: (i: number | null) => void // bar index under the crosshair (null when it leaves the chart)
+  onSpike?: (s: { date: string; ratio: number; up: boolean }) => void // a big-volume tag was clicked: the date of that bar (IST)
   extras: ExtraInd[]
   onExtras: { toggle: (id: string) => void; setParams: (id: string, p: Params) => void; remove: (id: string) => void }
   live?: Quote
@@ -98,7 +99,7 @@ const sessionOf = (symbol: string): [number, number] | null =>
   symbol.startsWith('MCX:') ? [32400, 86040] : symbol.endsWith('=F') || symbol.endsWith('=X') || symbol === 'DX-Y.NYB' ? [0, 86400] : /^[A-Z0-9]{1,6}(-[A-Z0-9]{1,2})?$/.test(symbol) ? null : [33300, 55800]
 const clockText = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` }
 
-export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, events, ind: indSet, onInd, onHover, extras, onExtras, live, levels, theme, range, oi }: Props) {
+export default function StockChart({ data, chartType, overlays, pivotType, pivotRates, showPanes, buys, events, ind: indSet, onInd, onHover, onSpike, extras, onExtras, live, levels, theme, range, oi }: Props) {
   const [pop, setPop] = useState<OpenPop | null>(null)
   const [paneMode, setPaneMode] = useState<{ rsi?: 'min' | 'max'; macd?: 'min' | 'max' }>({}) // a panel minimised to its title row or maximised
   const paneModeRef = useRef(paneMode); paneModeRef.current = paneMode
@@ -142,6 +143,8 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
   const levelsRef = useRef<{ name: string; price: number }[]>([]) // Res / Sup / Range prices, named on hover
   const tipRef = useRef<HTMLDivElement>(null)
   hoverRef.current = onHover
+  const spikeRef = useRef(onSpike)
+  spikeRef.current = onSpike // read when a tag is clicked, so a new handler never rebuilds the chart
   // the zoom/scroll you chose, kept as bars-from-the-latest-bar so it survives the periodic data refresh (same stock + timeframe)
   const viewRef = useRef<{ key: string; fromOff: number; toOff: number } | null>(null)
   // until you zoom or drag the chart yourself, a change of its width (phone layout settling, rotating, resizing the window) re-fits the view
@@ -293,9 +296,11 @@ export default function StockChart({ data, chartType, overlays, pivotType, pivot
     const volTags = spikes.map((x) => {
       const bar = document.createElement('div'), tag = document.createElement('div')
       bar.className = `volbar ${x.up ? 'rise' : 'fall'}`
-      tag.className = `voltag ${x.up ? 'rise' : 'fall'}`
+      const clickable = !!spikeRef.current
+      tag.className = `voltag ${x.up ? 'rise' : 'fall'}${clickable ? ' click' : ''}`
       tag.textContent = `${x.ratio.toFixed(1)}×`
-      tag.title = `Big volume: ${x.ratio.toFixed(1)} times the 20-bar average on a ${x.up ? 'rising' : 'falling'} bar. Close ${data.close[x.i].toFixed(2)}, high ${data.high[x.i].toFixed(2)}, low ${data.low[x.i].toFixed(2)}`
+      tag.title = `Big volume: ${x.ratio.toFixed(1)} times the 20-bar average on a ${x.up ? 'rising' : 'falling'} bar. Close ${data.close[x.i].toFixed(2)}, high ${data.high[x.i].toFixed(2)}, low ${data.low[x.i].toFixed(2)}${clickable ? '. Click to see who traded.' : ''}`
+      if (clickable) tag.onclick = (e) => { e.stopPropagation(); spikeRef.current?.({ date: new Date(data.time[x.i] * 1000).toISOString().slice(0, 10), ratio: x.ratio, up: x.up }) }
       labelBox.current?.append(bar, tag)
       return { ...x, bar, tag }
     })

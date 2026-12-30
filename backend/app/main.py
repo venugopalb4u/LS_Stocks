@@ -1,6 +1,7 @@
 ﻿import asyncio
 import re
 import time
+from datetime import date, datetime, timedelta
 from urllib.parse import quote
 from contextlib import asynccontextmanager
 
@@ -621,6 +622,30 @@ def ipo_list():
         return ipos.snapshot()
     except RuntimeError as e:
         raise HTTPException(502, str(e))
+
+
+@app.get("/api/stocks/{symbol}/who-traded")
+def who_traded(symbol: str, day: str = Query(..., alias="date", max_length=10)):
+    """Who was behind a day's volume, as far as NSE says: named bulk and block deal clients, delivery %, company news and promoter holding."""
+    from . import whotraded
+    try:
+        sym = market.normalize_symbol(symbol)
+        d = datetime.strptime(day, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "Give an NSE symbol and a date as YYYY-MM-DD")
+    bse = sym.endswith(".BO")
+    if bse:  # a BSE share: the same company's NSE listing carries the public deal data
+        from . import upstox
+        nse = upstox.nse_symbol_for_bse(sym[:-3])
+        if not nse:
+            raise HTTPException(400, "This share is listed on BSE only, and BSE does not publish a client-wise deal list we can read")
+        sym = nse + ".NS"
+    if not sym.endswith(".NS") or sym.startswith("^"):
+        raise HTTPException(400, "Deal data exists for NSE stocks only")
+    if d > date.today() or d < date.today() - timedelta(days=370):
+        raise HTTPException(400, "NSE's deal lookup covers the last year")
+    out = whotraded.who_traded(sym, d)
+    return {**out, "via_nse": sym} if bse else out
 
 
 @app.get("/api/fii-deals")

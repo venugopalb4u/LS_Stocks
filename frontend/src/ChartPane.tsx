@@ -8,6 +8,7 @@ import { byId, defaultParams, loadExtras, MAX_PANES, saveExtras, type ExtraInd, 
 import { oiLevels, oiSummary, type OiLevel } from './oiLevels'
 import { RANGES, type Range } from './ranges'
 import StockChart, { type Overlays } from './StockChart'
+import WhoTradedPopup from './WhoTradedPopup'
 import { chartColors, type Theme } from './theme'
 import { exchangeOf, fmt, offNse, short } from './util'
 import { avgRatio, fmtVol } from './volume'
@@ -198,6 +199,9 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
     return () => { off = true }
   }, [symbol])
   const [hover, setHover] = useState<number | null>(null)
+  const [who, setWho] = useState<{ date: string; ratio: number } | null>(null) // a big-volume tag was clicked: who traded that day
+  useEffect(() => { setWho(null) }, [symbol])
+  const canWho = (symbol.endsWith('.NS') || symbol.endsWith('.BO')) && interval === '1d' // NSE publishes (a BSE share is looked up through its NSE listing) the deals per stock and day; an intraday or weekly bar has no single day
   const last = data && data.time.length ? data.time.length - 1 : -1
   // the bar shown in the legend: the one under the crosshair, else the latest
   const bi = data && hover !== null && hover >= 0 && hover <= last ? hover : last
@@ -319,7 +323,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         {loading && !data && <div className="loadmid">Loading {INTERVAL_LABEL[interval]} chart…</div>}
         {data && (
           <StockChart data={data} range={range} oi={oi} chartType={chartType} overlays={overlays} pivotType={pivotType}
-            pivotRates={pivotRates} showPanes buys={buys} events={events} ind={ind} onInd={setInd} onHover={setHover} extras={extras} onExtras={onExtras} live={liveQuote} levels={showLevels ? levels : null} theme={theme} />
+            pivotRates={pivotRates} showPanes buys={buys} events={events} ind={ind} onInd={setInd} onHover={setHover} onSpike={canWho ? setWho : undefined} extras={extras} onExtras={onExtras} live={liveQuote} levels={showLevels ? levels : null} theme={theme} />
         )}
       </div>
       <div className="rangebar" role="group" aria-label="Chart period">
@@ -328,6 +332,7 @@ export default function ChartPane({ symbol, quote, levels, theme, marketOpen, ca
         ))}
         {switcher}
       </div>
+      {who && <WhoTradedPopup symbol={symbol} date={who.date} ratio={who.ratio} onClose={() => setWho(null)} />}
     </div>
   )
 }
