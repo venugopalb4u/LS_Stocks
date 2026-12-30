@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, type WhoTraded } from './api'
 import { useBackClose } from './backNav'
@@ -15,21 +15,24 @@ const cr = (v: number) => `${v < 0 ? '-' : v > 0 ? '+' : ''}₹${Math.abs(v).toF
 export default function WhoTradedPopup({ symbol, date, ratio, onClose }: { symbol: string; date: string; ratio: number; onClose: () => void }) {
   const [d, setD] = useState<WhoTraded | null | undefined>() // undefined: loading
   const [err, setErr] = useState('')
-  useBackClose(true, onClose)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose // the chart re-renders on every price tick with a new onClose; read it here so that never reloads the popup
+  const close = useCallback(() => closeRef.current(), [])
+  useBackClose(true, close)
   useEffect(() => {
     let live = true
     setD(undefined); setErr('')
     api.whoTraded(symbol, date).then((r) => { if (live) setD(r) }).catch((e) => { if (live) { setD(null); setErr((e as Error).message) } })
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }
     document.addEventListener('keydown', key, true)
     return () => { live = false; document.removeEventListener('keydown', key, true) }
-  }, [symbol, date, onClose])
+  }, [symbol, date, close])
 
   const f = d?.facts
   return createPortal(
-    <div className="modalback" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose() }}>
+    <div className="modalback" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) close() }}>
       <div className="modalbox anbox whobox" role="dialog" aria-label="Who traded" onPointerDown={(e) => e.stopPropagation()}>
-        <div className="modalhead"><b>Who traded · {short(symbol)} · {day(date)}</b><button className="iconbtn sm" title="Close" onClick={onClose}>×</button></div>
+        <div className="modalhead"><b>Who traded · {short(symbol)} · {day(date)}</b><button className="iconbtn sm" title="Close" onClick={close}>×</button></div>
         <div className="anbody">
           {d === undefined && <div className="muted">Asking NSE for that day's deals, delivery and news…</div>}
           {d === null && <div className="fielderr">{err || 'Could not read the deals for that day.'}</div>}

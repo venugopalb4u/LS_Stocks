@@ -1979,3 +1979,17 @@ button.tile:hover { filter: brightness(1.12); }
 .whokind.trading { color: var(--amber) } .whokind.fii { color: var(--blue) } .whokind.dii { color: var(--up) } .whokind.other { color: var(--muted) } .whokind.churn { color: var(--muted); border-style: dashed }
 @media (max-width: 760px) { .whofacts { grid-template-columns: repeat(2, 1fr) } .whofacts b { font-size: 15px } }
 .whobox .anbody > * { flex-shrink: 0 } /* a short window scrolls the popup; it must not squash the table and lists to nothing */
+.slmenu { position: relative; display: inline-flex; align-items: center; gap: 4px }
+.slstar.on { color: var(--amber) }
+.slpanel { position: fixed; z-index: 5000; min-width: 210px; max-height: 320px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: 4px }
+.slhead { padding: 6px 10px 4px; font-size: 12px; color: var(--muted); font-weight: 600 }
+.slrow { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 7px 10px; border: 0; background: none; color: inherit; border-radius: 6px; font: inherit; text-align: left; cursor: pointer }
+.slrow:hover:not(:disabled) { background: var(--panel2) }
+.slrow:disabled { cursor: default }
+
+.suggest li { flex-wrap: wrap }
+.pickrow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 2px 22px }
+.pickchip { border: 1px solid var(--line); background: var(--panel2); color: inherit; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12.5px; cursor: pointer }
+.pickchip:hover:not(:disabled) { border-color: var(--blue); color: var(--blue) }
+.pickchip:disabled { opacity: .55; cursor: default }
+.modalbox.chartpop .modalhead { position: relative; z-index: 30 } /* so the list menu drops over the chart, not under it */

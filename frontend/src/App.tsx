@@ -209,6 +209,12 @@ export default function App() {
   const [dragSym, setDragSym] = useState('')
   const [overSym, setOverSym] = useState('')
   const toggleFav = (s: string) => setFavs((f) => { const n = f.includes(s) ? f.filter((x) => x !== s) : [...f, s]; localStorage.setItem(mine('ls-favs'), JSON.stringify(n)); return n })
+  useEffect(() => { // a chart window's star or list menu changed them
+    const favsChanged = () => { try { setFavs(JSON.parse(localStorage.getItem(mine('ls-favs')) ?? '[]')) } catch { /* keep */ } }
+    const listsChanged = () => { void reload() }
+    window.addEventListener('ls-favs-changed', favsChanged); window.addEventListener('ls-lists-changed', listsChanged)
+    return () => { window.removeEventListener('ls-favs-changed', favsChanged); window.removeEventListener('ls-lists-changed', listsChanged) }
+  }, [reload])
   const toggleFavOnly = () => setFavOnly((v) => { localStorage.setItem(mine('ls-fav-only'), v ? '0' : '1'); return !v })
   // the stocks of the list on screen, in the order you dragged them into; search results already in it are not offered again
   const listItems = useMemo(() => {
@@ -279,12 +285,16 @@ export default function App() {
   const suggestions = hits.filter((h) => !watched.has(h.symbol))
 
   const [peek, setPeek] = useState('') // a searched stock whose chart is open for a look, before it is added to a watchlist
-  async function addSymbol(sym?: string) {
+  const [pickFor, setPickFor] = useState('') // a search result waiting for you to choose which list it goes to
+  /** With several lists, a search result asks which one; with a single list it is added at once. */
+  const startAdd = (sym: string) => { if (lists.length > 1) setPickFor((c) => (c === sym ? '' : sym)); else void addSymbol(sym) }
+  async function addSymbol(sym?: string, toList?: number) {
     if (!(sym ?? search).trim()) { setAddErr(mkt === 'us' ? 'Type a US ticker first, e.g. AAPL' : 'Type a stock symbol first, e.g. TATAMOTORS'); return }
     setAdding(true); setAddErr('')
     try {
-      const r = await api.add(sym ?? search, activeList?.id, mkt)
-      setSearch(''); setPeek('')
+      const r = await api.add(sym ?? search, toList ?? activeList?.id, mkt)
+      setSearch(''); setPeek(''); setPickFor('')
+      if (toList && toList !== activeList?.id) setListId(toList) // show the list it went into
       await reload()
       setSelected(r.symbol); setView('chart')
     } catch (ex) { setAddErr((ex as Error).message) } finally { setAdding(false) }
@@ -398,7 +408,7 @@ export default function App() {
                   else if (e.key === 'ArrowUp' && suggestions.length) { e.preventDefault(); setHi((hi - 1 + suggestions.length) % suggestions.length) }
                   else if (e.key === 'Escape') setSearch('')
                   else if (e.key === 'Enter') {
-                    if (suggestions.length && matches.length === 0) addSymbol(suggestions[hi].symbol)
+                    if (suggestions.length && matches.length === 0) startAdd(suggestions[hi].symbol)
                     else if (matches.length === 0) addSymbol()
                   }
                 }}
@@ -409,7 +419,7 @@ export default function App() {
               <ul className="suggest">
                 <li className="suggesthead">Add to watchlist</li>
                 {suggestions.map((h, i) => (
-                  <li key={h.symbol} className={i === hi ? 'on' : ''} onMouseEnter={() => setHi(i)} onClick={() => addSymbol(h.symbol)}>
+                  <li key={h.symbol} className={i === hi ? 'on' : ''} onMouseEnter={() => setHi(i)} onClick={() => startAdd(h.symbol)}>
                     <Icon name="plus" size={14} />
                     <span className="sugtext">
                       <span className="sugsym"><b>{h.display ?? short(h.symbol)}</b>{h.exch && <span className="exch">{h.exch}</span>}</span>
@@ -418,6 +428,12 @@ export default function App() {
                     <button className="sugview" title="View chart: look at it first, without adding it to a watchlist" aria-label="View chart" onClick={(e) => { e.stopPropagation(); setPeek(mkt === 'us' || /^(\^|MCX:)|(\.NS|\.BO|=F|=X)$|^DX-Y\.NYB$/.test(h.symbol) ? h.symbol : `${h.symbol}.NS`) }}>
                       <Icon name="spike" size={15} />
                     </button>
+                  {pickFor === h.symbol && lists.length > 1 && (
+                      <div className="pickrow" onClick={(e) => e.stopPropagation()}>
+                        <span className="muted">Add to:</span>
+                        {lists.map((l) => <button key={l.id} className="pickchip" disabled={adding || l.symbols.includes(h.symbol)} title={l.symbols.includes(h.symbol) ? 'Already in this list' : `Add to ${l.name}`} onClick={() => void addSymbol(h.symbol, l.id)}>{l.name}{l.symbols.includes(h.symbol) ? ' ✓' : ''}</button>)}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

@@ -4,7 +4,7 @@ import { api, type Candles, type HomeGroup, type FiiDeal, type FiiDeals, type Ho
 import ChartPopup from './ChartPopup'
 import type { Theme } from './theme'
 import { getRecent, clearRecent } from './recent'
-import { cls, fmt, isUs, short } from './util'
+import { cls, exchangeOf, fmt, isUs, short } from './util'
 
 const qtyTxt = (n: number) => (n >= 1e7 ? `${(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `${(n / 1e5).toFixed(2)} L` : n.toLocaleString('en-IN'))
 const SPIKE_X = 2
@@ -132,12 +132,12 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
   const fiiD = useDeals('fii', mode === 'spikes', recQ, setRecQ), diiD = useDeals('dii', mode === 'spikes', recQ, setRecQ)
   const recItem = (sym: string): HomeItem => {
     const q = recQ[sym], us = isUs(sym)
-    return { symbol: sym, name: short(sym), unit: us ? 'US stock' : 'NSE', ok: !!q?.ok && q.price !== undefined, price: q?.price ?? null, change: q?.change ?? null, change_pct: q?.change_pct ?? null,
+    return { symbol: sym, name: short(sym), unit: us ? 'US stock' : exchangeOf(sym), ok: !!q?.ok && q.price !== undefined, price: q?.price ?? null, change: q?.change ?? null, change_pct: q?.change_pct ?? null,
       in_watchlist: inWl.has(sym), cur: us ? '$' : '₹' }
   }
   const spikeItem = (sym: string): HomeItem | undefined => {
     const o = spikes?.find((x) => x.symbol === sym)
-    return o ? { symbol: o.symbol, name: short(o.symbol), unit: 'NSE', ok: true, price: o.price, change: o.price - o.price / (1 + o.change_pct / 100), change_pct: o.change_pct, in_watchlist: inWl.has(sym) || o.in_watchlist, cur: '₹' } : undefined
+    return o ? { symbol: o.symbol, name: short(o.symbol), unit: exchangeOf(o.symbol), ok: true, price: o.price, change: o.price - o.price / (1 + o.change_pct / 100), change_pct: o.change_pct, in_watchlist: inWl.has(sym) || o.in_watchlist, cur: '₹' } : undefined
   }
   const pickCur = (v: boolean) => { setUsd(v); localStorage.setItem('ls-home-usd', v ? '1' : '0'); setViewing('') }
 
@@ -234,7 +234,7 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
         <div className="homecards">
           {spikeRows.map(({ o, r, up, ago }) => (
             <button key={o.symbol} className="homecard" onClick={() => { setAddErr(''); setViewing(o.symbol) }} title={`Open the ${short(o.symbol)} chart`}>
-              <span className="hcname">{short(o.symbol)}{o.in_watchlist || inWl.has(o.symbol) ? <span className="hcin"> ✓</span> : <span className="hcnew"> + add</span>}</span>
+              <span className="hcname">{short(o.symbol)}<span className="exch">{exchangeOf(o.symbol)}</span>{o.in_watchlist || inWl.has(o.symbol) ? <span className="hcin"> ✓</span> : <span className="hcnew"> + add</span>}</span>
               <b className="hcprice">₹{fmt(o.price)}</b>
               <span className={`hcchg ${cls(o.change_pct)}`}>{o.change_pct >= 0 ? '▲ +' : '▼ '}{o.change_pct.toFixed(2)}%</span>
               <span className={`spikex ${up ? 'up' : 'dn'}`}>{r.toFixed(1)}× {up ? 'buy' : 'sell'} volume{spikeDay < 0 ? ` · ${ago === 0 ? 'today' : `${ago}d ago`}` : ''}</span>
@@ -344,7 +344,7 @@ export default function HomePage({ mode = 'home', onAdded, onOpen, listId, listN
       )}
       {shown && (
         <ChartPopup symbol={shown.symbol} theme={theme} marketOpen={marketOpen} cache={cache} onClose={() => { setViewing(''); setRecent(getRecent()) }}
-          header={<span className="muted">{shown.name !== short(shown.symbol) && `${shown.name} · `}{shown.unit}{shown.contract && ` · ${shown.contract}`}{shown.inr && ` · ≈ ₹${fmt(shown.inr.price)} ${shown.inr.unit}`}</span>}
+          header={<span className="muted">{shown.ok && shown.price !== null && <><b className={`hdrprice ${cls(shown.change_pct)}`}>{shown.cur ?? ''}{fmt(shown.price)}</b>{shown.change_pct !== null && <span className={cls(shown.change_pct)}> {shown.change_pct >= 0 ? '▲ +' : '▼ '}{shown.change_pct.toFixed(2)}%</span>} · </>}{shown.name !== short(shown.symbol) && `${shown.name} · `}{shown.unit}{shown.contract && ` · ${shown.contract}`}{shown.inr && ` · ≈ ₹${fmt(shown.inr.price)} ${shown.inr.unit}`}</span>}
           actions={<>
             {addErr && <span className="down">{addErr}</span>}
             {shown.in_watchlist
