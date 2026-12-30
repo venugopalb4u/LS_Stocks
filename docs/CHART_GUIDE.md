@@ -188,6 +188,7 @@ Candles whose volume is far above the 20-candle average are drawn as **thick bar
 
 - Green tag = a rising candle, red tag = a falling one.
 - **Level:** in the menu, choose *Big volume: 1.5× / 2× / 2.5× / 3× / 4× / 5× average or more*. The default is 2.5×.
+- **Who traded:** on a daily chart, click a tag to see who may have been behind that day's volume (see [section 33](#33-who-traded-who-was-behind-a-volume-spike)).
 
 **Use:** note the date of a big-volume day and watch what price does around that level afterwards.
 
@@ -354,6 +355,7 @@ You can look at a chart **without leaving the page you are on**, in a window tha
 
 - **Trade ideas** cards have a chart button to inspect a stock before adding it to a list.
 - **Portfolio** rows have **📈 Chart**, which opens it with the clean filters and your buy price.
+- Every chart popup has a **☆ star** (add or remove from favourites) and a **+ Watchlist ▾** menu (choose which list to add the stock to) in its title bar; see [section 36](#36-adding-to-a-watchlist-and-favourites).
 
 Popups open on 1D and 6M like the main chart.
 
@@ -373,6 +375,7 @@ Popups open on 1D and 6M like the main chart.
 | Option chain On/Off and OI panel On/Off | automatically | browser |
 | Big-volume level and ZigZag sensitivity | automatically | browser |
 | New opportunity: tab, every filter, and the sort | automatically | browser |
+| Language | automatically | browser |
 | Timeframe / period | never: always 1D + 6M | n/a |
 
 Because this is stored in the browser, a different browser or computer starts fresh.
@@ -915,7 +918,7 @@ Tick or untick **Dividends and results** in the **Indicators** menu to show or h
 
 The app lays itself out for the screen it is on. Nothing needs to be dragged or resized by hand.
 
-- **Phone (up to 760 px wide).** A bottom bar (Watchlist, Chart, Portfolio, Ideas, More) replaces the side menu. The chart header is slim: the price and signal band are collapsed (the small arrow next to the price opens them), and the chart controls are **one row of icons**: timeframe (a dropdown), Candles / Line (one icon that flips), **Indicators** (sliders icon with a count), **ƒx** (formula, with a count), **Clean** (eraser) and **Save** (disk). Chart popups fill the screen under the top bar, with a large close button. The watchlist footer is hidden to save room.
+- **Phone (up to 760 px wide).** A bottom bar (Watchlist, Chart, Portfolio, Ideas, More) replaces the side menu. The chart header is slim: the price and signal band are collapsed (the small arrow next to the price opens them), and the chart controls are **one row of icons**: timeframe (a dropdown), Candles / Line (one icon that flips), **Indicators** (sliders icon with a count), **ƒx** (formula, with a count), **Clean** (eraser) and **Save** (disk). Chart popups fill the screen under the top bar, with a large close button. The watchlist footer is hidden to save room. The top bar keeps only the controls (**language, day / night, bell, account**) so they are all in view; the index prices are on **Home**.
 - **Tablet (761 to 1000 px).** The menu runs across the top and all items share the width, so none is cut off.
 - **Laptop (1001 to 1799 px).** The standard layout. The side menu on the right is **as wide as its longest label**, so words such as "opportunity" and "Watchlist" always fit.
 - **Big monitors.** From 1800 px the whole app is scaled up (15%, then 35% from 2300 px and 70% from 3000 px) so text and buttons stay comfortable instead of tiny.

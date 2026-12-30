@@ -30,11 +30,21 @@ const split = (md: string, intro: string): Section[] => prepare(md).split(/\n(?=
 })
 const ALL: Record<'en' | 'te' | 'hi', Section[]> = { en: split(guide, 'Introduction'), te: split(guideTe, 'పరిచయం'), hi: split(guideHi, 'परिचय') }
 
-const find = (sections: Section[], id: string) => {
+const findIn = (sections: Section[], id: string) => {
   const s = sections.find((x) => x.id === id)
   if (s) return { sel: s.id, target: '' }
   const p = sections.find((x) => x.subs.some((u) => u.id === id))
   return p ? { sel: p.id, target: id } : null
+}
+/** Topic and link ids are the English slugs; a translated guide has the same sections in the same order, so map by position. */
+const find = (sections: Section[], id: string) => {
+  const direct = findIn(sections, id)
+  if (direct || sections === ALL.en) return direct
+  const en = ALL.en
+  const i = en.findIndex((x) => x.id === id || x.subs.some((u) => u.id === id))
+  if (i < 0 || !sections[i]) return null
+  const j = en[i].subs.findIndex((u) => u.id === id)
+  return { sel: sections[i].id, target: j >= 0 ? (sections[i].subs[j]?.id ?? '') : '' }
 }
 
 /** The user guide, read from docs/CHART_GUIDE.md so the page and the repository share one text. Pick a topic on the left to read it. */
