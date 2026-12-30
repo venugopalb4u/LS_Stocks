@@ -33,6 +33,13 @@ Written for someone opening the app for the first time.
 23. [US stocks page](#24-us-stocks-page)
 24. [Dividend, result and split circles](#25-dividend-result-and-split-circles)
 25. [Accounts: education mode, full access and the broker](#26-accounts-education-mode-full-access-and-the-broker)
+26. [Language: English, Telugu and Hindi](#31-language-english-telugu-and-hindi)
+27. [Volume spikes page](#32-volume-spikes-page)
+28. [Who traded: who was behind a volume spike](#33-who-traded-who-was-behind-a-volume-spike)
+29. [IPO page (subscribers)](#34-ipo-page-subscribers)
+30. [Ranking and Sectors: Analysis filter, Adv filter and Compare](#35-ranking-and-sectors-analysis-filter-adv-filter-and-compare)
+31. [Adding to a watchlist and favourites](#36-adding-to-a-watchlist-and-favourites)
+32. [Price reminders and the Ratings page](#37-price-reminders-and-the-ratings-page)
 
 ---
 
@@ -935,4 +942,86 @@ Each card shows today's price and change, and a marker: a blue tick means the st
 - The **trend channel is projected 100 candles ahead** as two dotted edges with the same slope as the channel (the middle line is not projected). Before, a squeezed projection made the dotted lines look almost vertical.
 - The **D / R / S circles** (dividends, results, splits) now sit at the bottom of the **volume bars**, above RSI and MACD, instead of along the bottom of the whole chart.
 - On a phone the chart used to keep a zoom saved before the screen had settled and could show only the last few weeks or the empty future. The view now fits itself until you zoom or drag it yourself.
+
+---
+
+## 31. Language: English, Telugu and Hindi
+
+Next to the day / night icon in the top bar (and on the sign-in page) is a **globe button** with the language code. Click it and choose **English**, **తెలుగు** (Telugu) or **हिन्दी** (Hindi).
+
+- The whole app changes at once, with no reload, and your choice is remembered in this browser.
+- Menus, buttons, filters, table headings, signal labels (Buy, Sell, Watch…), the IPO page, the Home page and the **Who traded** popup are translated. Telugu uses everyday native words where they exist.
+- Sentences the server writes from live data (for example the reading in **Who traded**, company announcements) and the long explanations stay in English for now.
+- In Telugu or Hindi the **Help** page shows a short guide in that language, with a button to open the full English guide.
+- On a phone the top bar keeps only the controls (language, day / night, bell, account) so they are all in view. The index prices are on **Home**.
+
+---
+
+## 32. Volume spikes page
+
+**Volume spikes** (second item in the right-hand menu) shows **where the volume is**: stocks trading at least **2× their usual volume**, and the large deals by big institutions.
+
+- **Volume spikes.** Choose **All 4 days, Today, 1 day ago, 2 days ago** or **3 days ago**, and **All / Buy volume / Sell volume**. *Buy volume* is a spike on a green (rising) day, where buyers were in control; *sell volume* is a spike on a red day. Each card shows the price, the change and the multiple, for example **11.1× buy volume**.
+- **NSE and BSE.** The same company can appear twice, once for each exchange, with a slightly different price. The card now says **NSE** or **BSE** beside the name.
+- **FII and DII volume spikes.** Large bulk and block deals by foreign (FII) and Indian (DII) institutions, taken from NSE's deal files for the last four trading days. Funds are recognised by name, so treat it as a guide.
+- Click a card to open its chart popup. The popup header shows the **price and the day's change** beside the name.
+
+---
+
+## 33. Who traded: who was behind a volume spike
+
+On a **daily (1D)** chart, a large-volume bar carries a tag such as **50.5×**. **Click the tag** to see who may have been behind that day's volume. It works for NSE stocks, and for BSE charts it uses the same company's NSE listing (the popup says so).
+
+The popup shows:
+
+- **Facts:** the volume and how many times the usual it was, the price change, the **delivery %** (the share of the day's shares actually taken home) and the number of trades.
+- **A reading** in one line, for example *Mostly trading-firm churn*, *Net buying by named investors*, *Shares moved between accounts* or *No named deal*.
+- **The reasons**, in plain words: which named clients bought and sold, what share of the day they made up, and what the delivery % says. A **low delivery %** means most of the volume was squared off the same day, which is day traders and trading firms, not investors.
+- **Clients NSE named that day:** name, type (foreign fund, Indian fund / insurer, trading firm, other), bought, sold and net. A **round trip** chip means a client bought and sold almost the same quantity, so it did not take a position.
+- **Company announcements** around the day, and the **promoter holding** with its change on the quarter before.
+
+**What it cannot do.** NSE names a buyer or seller only in **bulk deals** (a day's trades of 0.5% of the company's shares or more) and **block deals**, published after the close. It does not say who made up the rest of the volume, and mutual fund holdings are in the fund houses' own monthly reports. The popup says so when the volume cannot be traced. It is a reading of public data, not advice.
+
+The tag is clickable on daily charts only (not intraday or weekly bars). The lookup covers the last year.
+
+---
+
+## 34. IPO page (subscribers)
+
+**IPOs** (right-hand menu) is for **subscribers and admins**. Everyone else sees a locked page that explains how to subscribe.
+
+- **Tabs:** **Open now**, **Upcoming**, **Listing soon** and **Listed**, each with a count, from NSE's public IPO data. SME issues are included and marked.
+- **Period chips** (current month, last 3 months and so on) limit the listed ones, and a **summary strip** shows how many opened above the issue price, the average listing gain and the average gain since.
+- **Analysis filter and Adv filter** work like those on **Trade ideas**: sort, board (Mainboard / SME), issue type, price band, listing gain, gain since issue and more. Active filters show as chips, and **Reset** clears them.
+- **Each IPO** shows the price band or issue price, the dates, subscription by group (mainboard), the **listing gain** (the first trade of the day it listed against the issue price) and the **price now against issue**. The **IPO read** says whether it is *strong*, *dipped*, *below issue* or *steady*.
+- **Compare** (tick boxes) puts several listed IPOs side by side so you can see which kind of IPO went on to do well and look for an opportunity.
+- Click a listed IPO to see its chart since listing before adding it to a watchlist.
+
+*SME shares often have no price history from the data source, so their listing record may be empty.*
+
+---
+
+## 35. Ranking and Sectors: Analysis filter, Adv filter and Compare
+
+- **Ranking** has an **Analysis** filter: sort (including A to Z), **Signal** chips (Buy, Buy dip, Watch, Accumulate…) and **Structure** chips (rising channel, higher high / higher low…). It is the same idea as on **Trade ideas**.
+- **Sector performance** has the same **Analysis** filter for the stocks inside a sector. The older filter is now named **Adv filter**.
+- **Compare** (tick up to three stocks, then Compare) opens them side by side in a popup, with the buy button, exactly as on **Trade ideas**.
+- Pick a sector tile first: the filters apply to its stocks.
+
+---
+
+## 36. Adding to a watchlist and favourites
+
+- **Search by code or name.** The watchlist search matches both: typing `tata` finds Tata Motors, TCS and the other Tata companies, not only symbols that start with those letters. NSE and BSE listings are shown as separate rows. The list **scrolls** when there are many results.
+- **Choose the list.** With more than one watchlist, clicking a result shows **Add to: List 1 | List 2 | List 3**. Pick one and the stock goes there, and the panel switches to that list. With a single list it is added at once. A list that already holds the stock is greyed with a tick.
+- **View the chart first.** The small chart icon on a result opens a chart popup without adding the stock.
+- **In every chart popup** (from Home, Trade ideas, IPOs, Ratings, Ranking, Portfolio and the rest) the title bar has a **☆ star** (add or remove from favourites) and a **+ Watchlist ▾** menu that lists your lists with their counts, so you can add the stock to the one you want. A list that already has it shows **✓ added**.
+- Favourites are the starred stocks. The **★** button above the watchlist shows only favourites, and the stock switcher in a popup lists them first.
+
+---
+
+## 37. Price reminders and the Ratings page
+
+- **Price reminder.** The bell next to a chart (and in a popup) opens **Price reminder**: enter a price, add a note if you wish, and press save. When the stock reaches it, the reminder appears under **Alerts** on the Home page. Delete a reminder with its **×**.
+- **Ratings** (right-hand menu) lists recent brokerage calls (Buy, Hold, Sell, with the target and the upside) read from news headlines, for the stocks in your lists and, per stock, in a **Ratings** tab. Add a stock with **+** or star it right from the list.
 

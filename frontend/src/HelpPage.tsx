@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import guide from '../../docs/CHART_GUIDE.md?raw'
+import guideTe from '../../docs/GUIDE.te.md?raw'
+import guideHi from '../../docs/GUIDE.hi.md?raw'
+import { useLang } from './i18n'
 
 // Screenshots dropped into docs/images show up here by themselves (the guide names the files it expects).
 const shots = import.meta.glob('../../docs/images/*.{png,jpg,jpeg,webp}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
@@ -12,20 +15,22 @@ export const slug = (t: string) => t.toLowerCase().trim().replace(/[^\p{L}\p{N}\
 const textOf = (n: unknown): string => (typeof n === 'string' ? n : Array.isArray(n) ? n.map(textOf).join('') : n && typeof n === 'object' && 'props' in n ? textOf((n as { props: { children?: unknown } }).props.children) : '')
 
 // the guide is also read on GitHub: drop what only makes sense there (contents list, notes about adding screenshots), and turn each 📷 line into an image slot
-const prepared = guide
+const prepare = (md: string) => md
   .replace(/\r\n/g, '\n')
   .replace(/\*\*Contents\*\*[\s\S]*?\n---\n/, '')
   .replace(/> \*\*Screenshots\.\*\*[\s\S]*?\n\n/, '')
   .replace(/^📷 `([^`]+)`: (.*)$/gm, '\n![$2](shot:$1)\n')
 
+type Section = { md: string; title: string; subs: { title: string; id: string }[]; id: string }
 /** One topic per "##" heading; the "###" headings inside it are its sub-topics. */
-const sections = prepared.split(/\n(?=## )/).map((md, i) => {
-  const title = i === 0 ? 'Introduction' : (md.match(/^## (.+)$/m)?.[1] ?? '').trim()
-  const subs = [...md.matchAll(/^### (.+)$/gm)].map((m) => ({ title: m[1].trim(), id: slug(m[1]) }))
-  return { md, title, subs, id: i === 0 ? 'top' : slug(title) }
+const split = (md: string, intro: string): Section[] => prepare(md).split(/\n(?=## )/).map((part, i) => {
+  const title = i === 0 ? intro : (part.match(/^## (.+)$/m)?.[1] ?? '').trim()
+  const subs = [...part.matchAll(/^### (.+)$/gm)].map((m) => ({ title: m[1].trim(), id: slug(m[1]) }))
+  return { md: part, title, subs, id: i === 0 ? 'top' : slug(title) }
 })
+const ALL: Record<'en' | 'te' | 'hi', Section[]> = { en: split(guide, 'Introduction'), te: split(guideTe, 'పరిచయం'), hi: split(guideHi, 'परिचय') }
 
-const find = (id: string) => {
+const find = (sections: Section[], id: string) => {
   const s = sections.find((x) => x.id === id)
   if (s) return { sel: s.id, target: '' }
   const p = sections.find((x) => x.subs.some((u) => u.id === id))
@@ -34,12 +39,17 @@ const find = (id: string) => {
 
 /** The user guide, read from docs/CHART_GUIDE.md so the page and the repository share one text. Pick a topic on the left to read it. */
 export default function HelpPage({ topic }: { topic: string }) {
+  const lang = useLang()
+  const [full, setFull] = useState(false) // in Telugu or Hindi: the short guide in that language, or the full English one
+  useEffect(() => { setFull(false) }, [lang]) // a new language shows its own short guide first
+  const sections = lang === 'en' || full ? ALL.en : ALL[lang]
   const [q, setQ] = useState('')
-  const [at, setAt] = useState(() => ({ ...(find(topic) ?? { sel: 'top', target: '' }), n: 0 })) // n makes choosing the same topic again scroll back up
+  const [at, setAt] = useState(() => ({ ...(find(sections, topic) ?? { sel: 'top', target: '' }), n: 0 })) // n makes choosing the same topic again scroll back up
   const body = useRef<HTMLDivElement>(null)
   const needle = q.trim().toLowerCase()
-  const shown = useMemo(() => (needle ? sections.filter((s) => s.md.toLowerCase().includes(needle)) : sections), [needle])
-  const go = (id: string) => { const f = find(id); if (f) setAt((a) => ({ ...f, n: a.n + 1 })) }
+  const shown = useMemo(() => (needle ? sections.filter((s) => s.md.toLowerCase().includes(needle)) : sections), [needle, sections])
+  const go = (id: string) => { const f = find(sections, id); if (f) setAt((a) => ({ ...f, n: a.n + 1 })) }
+  useEffect(() => { setQ(''); setAt((a) => ({ sel: 'top', target: '', n: a.n + 1 })) }, [lang, full]) // another language is another text: start at its top
 
   // open at the topic that was asked for (the "?" buttons next to the features)
   useEffect(() => { if (topic) { setQ(''); go(topic) } }, [topic])
@@ -56,6 +66,7 @@ export default function HelpPage({ topic }: { topic: string }) {
 
   const idx = shown.findIndex((s) => s.id === at.sel)
   const section = sections.find((s) => s.id === at.sel) ?? sections[0]
+  const localised = lang !== 'en'
   const prev = idx > 0 ? shown[idx - 1] : null
   const next = idx >= 0 && idx < shown.length - 1 ? shown[idx + 1] : null
 
@@ -66,6 +77,7 @@ export default function HelpPage({ topic }: { topic: string }) {
           <input value={q} placeholder="Search the guide" aria-label="Search the guide" onChange={(e) => setQ(e.target.value)} />
           {q && <button className="iconbtn sm" title="Clear" onClick={() => setQ('')}>×</button>}
         </div>
+        {localised && <button className="helpfull" onClick={() => setFull((v) => !v)}>{full ? (lang === 'te' ? '← తెలుగు సంక్షిప్త మార్గదర్శి' : '← हिन्दी संक्षिप्त गाइड') : (lang === 'te' ? 'పూర్తి ఆంగ్ల మార్గదర్శి (English) →' : 'पूरी अंग्रेज़ी गाइड (English) →')}</button>}
         <nav>
           {shown.map((s) => {
             const open = s.id === at.sel

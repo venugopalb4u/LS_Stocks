@@ -1993,3 +1993,28 @@ button.tile:hover { filter: brightness(1.12); }
 .pickchip:hover:not(:disabled) { border-color: var(--blue); color: var(--blue) }
 .pickchip:disabled { opacity: .55; cursor: default }
 .modalbox.chartpop .modalhead { position: relative; z-index: 30 } /* so the list menu drops over the chart, not under it */
+
+/* ---- language picker (English / Telugu / Hindi) */
+.langbtn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 8px; padding: 2px 8px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; flex: none }
+.langbtn:hover { border-color: var(--blue) }
+.langmenu { position: fixed; z-index: 6000; min-width: 150px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: 4px }
+.langmenu button { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 9px 12px; border: 0; background: none; color: inherit; border-radius: 6px; font: inherit; font-size: 14px; text-align: left; cursor: pointer }
+.langmenu button:hover, .langmenu button.on { background: var(--panel2) }
+.authlang { position: absolute; top: 12px; right: 12px; z-index: 5 }
+.authshell { position: relative }
+/* Telugu and Hindi letters are taller and words are longer: give them room */
+html[lang='te'] body, html[lang='hi'] body { line-height: 1.55 }
+html[lang='te'] .rail button, html[lang='hi'] .rail button { font-size: 9px; line-height: 1.25; overflow-wrap: anywhere; text-align: center }
+html[lang='te'] button, html[lang='hi'] button, html[lang='te'] .badge, html[lang='hi'] .badge { line-height: 1.4 }
+@media (max-width: 760px) {
+  .langbtn { padding: 5px 8px; min-height: 32px }
+  html[lang='te'] .bottomnav button, html[lang='hi'] .bottomnav button { font-size: 10px; line-height: 1.2; overflow-wrap: anywhere }
+}
+
+html[lang='te'] .watchpanel .watch .badge, html[lang='hi'] .watchpanel .watch .badge { line-height: 1.5; letter-spacing: 0; font-size: 10px; padding: 0 4px }
+html[lang='te'] .rail button, html[lang='hi'] .rail button { line-height: 1.5; font-size: 9.5px; gap: 2px; padding: 4px 1px }
+html[lang='te'] .modalhead .idbtn, html[lang='hi'] .modalhead .idbtn { line-height: 1.5 }
+@media (max-width: 760px) { .topbar .ticker + .ticker { display: none } .topbar .logo { font-size: 15px } .topbar { gap: 8px !important } .topbar .grow { min-width: 0 } } /* the language picker, day/night, bell and avatar must all be in view on a phone */
+@media (max-width: 760px) { .topbar .ticker small { display: none } .topbar .brokerbtn { font-size: 0; padding: 6px 8px } .topbar .brokerbtn .caret { font-size: 11px } .topbar .logo { flex: none } }
+@media (max-width: 520px) { .topbar .ticker { display: none } .topbar .grow { flex: 1 } } /* a narrow phone: the index prices are on Home, the top bar keeps the controls */
+.helpfull { margin: 0 8px 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: var(--blue); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left }

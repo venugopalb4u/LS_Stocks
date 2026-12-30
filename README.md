@@ -26,6 +26,14 @@ run-all.cmd
 
 **Sign-in:** the app asks for a username and password. The first time, choose **Create your account** on the sign-in screen (it asks for first name, last name, mobile and email; you can edit them in Settings > Account) (or run `create-user.cmd`). Each account has its own portfolio, watchlists, alerts and alert settings (only the broker login is shared); the first account is the admin and manages access (the Users page in the right-hand menu; sign-up is open to anyone and gives Education access); if `SIGNUP_CODE` is set in `backend/.env`, sign-up asks for it. Forgot it: `create-user.cmd password`. For local work only, `AUTH_REQUIRED=false` in `backend/.env` switches it off (never on a public server). Open http://localhost:5191. API docs: http://localhost:8201/api/docs. Tests: `cd backend && .venv\Scripts\python -m pytest`.
 
+**Language:** the globe button beside the day / night icon switches the app between English, Telugu and Hindi (also on the sign-in page); the choice is remembered in the browser. Known phrases are swapped on screen by `frontend/src/i18n.ts` using the word list in `frontend/src/i18nDict.ts` (add a row there to translate more); anything not listed stays in English. The Help page shows `docs/GUIDE.te.md` or `docs/GUIDE.hi.md` in those languages.
+
+**Volume spikes and Who traded:** the **Volume spikes** page lists stocks trading at 2x or more their usual volume plus FII and DII deals. On a daily chart, clicking a big-volume tag (for example 50.5x) opens **Who traded**: the bulk and block deal clients NSE names, delivery %, company announcements and promoter holding (`backend/app/whotraded.py`, endpoint `GET /api/stocks/{symbol}/who-traded?date=YYYY-MM-DD`; a BSE share is read through its NSE listing). NSE does not name buyers of ordinary volume, and the popup says so.
+
+**IPOs:** the **IPOs** page is for subscribers and admins (`/api/ipos`, NSE public data, `backend/app/ipos.py`): Open now / Upcoming / Listing soon / Listed, filters, and Compare for listed IPOs.
+
+**Watchlists:** search matches both the code and the company name; with several lists a result asks which list to use; every chart popup has a favourites star and a **+ Watchlist** menu. Ranking and Sectors have the same Analysis and Adv filters as Trade ideas.
+
 **Using the chart:** see the [Chart Guide](docs/CHART_GUIDE.md) for every chart feature, with steps and examples. The same guide is in the app under **Help**.
 
 **Finding buys:** the **New opportunity** page scans the Nifty 200 in four tabs (pullback to a higher low, breakouts and retest, reversal watch, best ranked), with a pre-buy checklist and sell triggers on the Portfolio page. See section 19 of the guide.

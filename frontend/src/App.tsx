@@ -39,6 +39,7 @@ import LessonPanel from './LessonPanel'
 import UsersPage from './UsersPage'
 import UserMenu from './UserMenu'
 import { useQuotes } from './useQuotes'
+import LangSelect from './LangSelect'
 import { cls, exchangeOf, fmt, offNse, short } from './util'
 import './App.css'
 
@@ -339,7 +340,7 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="logo"><Brand /> Stocks</div>
+        <div className="logo" translate="no"><Brand /> Stocks</div>
         <IndexTicker name="NIFTY" q={quotes['^NSEI']} />
         <IndexTicker name="BANKNIFTY" q={quotes['^NSEBANK']} />
         <div className="grow" />
@@ -348,6 +349,7 @@ export default function App() {
           <span className="muted"> · {!connected ? 'reconnecting…' : mkt === 'us' ? 'prices may be delayed' : liveFeed ? `${access.admin ? `${liveFeed} ` : ''}real-time` : access.admin ? 'Yahoo ~15 min delayed' : 'delayed ~15 min'}</span>
         </div>
         {access.admin && <BrokerMenu onSettings={() => setView('settings')} refreshKey={liveFeed} />}
+        <LangSelect />
         <button className="iconbtn" title={theme === 'light' ? 'Switch to night mode' : 'Switch to day mode'} onClick={toggleTheme}>
           <Icon name={theme === 'light' ? 'moon' : 'sun'} />
         </button>

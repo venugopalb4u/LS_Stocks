@@ -1,3 +1,4 @@
+import LangSelect from './LangSelect'
 import Brand from './Brand'
 import { Backdrop, InfoPanel, SlidesPanel, Tape } from './AuthSlides'
 import { useEffect, useState } from 'react'
@@ -51,6 +52,7 @@ export default function LoginPage({ status, onDone }: { status: AuthStatus; onDo
 
   return (
     <div className="authshell">
+      <div className="authlang"><LangSelect /></div>
     <Backdrop />
     <button type="button" className="soundbtn" onClick={toggleSound} aria-pressed={!muted} title={muted ? 'Turn the welcome sound on' : 'Turn the welcome sound off'} aria-label={muted ? 'Turn the welcome sound on' : 'Turn the welcome sound off'}>{muted ? '🔇' : '🔊'}</button>
     <SlidesPanel />
