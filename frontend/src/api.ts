@@ -69,6 +69,12 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   watchlist: (market = 'in') => req<WatchItem[]>(`/api/watchlist?market=${market}`),
+  myBroker: () => req<MyBroker>('/api/me/broker'),
+  myBrokerLogin: () => req<{ url: string }>('/api/me/broker/login'),
+  myBrokerDisconnect: () => req<void>('/api/me/broker', { method: 'DELETE' }),
+  brokerHoldings: () => req<BrokerHoldings>('/api/portfolio/broker'),
+  brokerConnections: () => req<BrokerConn[]>('/api/admin/broker-connections'),
+  brokerConnectionRemove: (user: string) => req<void>(`/api/admin/broker-connections/${encodeURIComponent(user)}`, { method: 'DELETE' }),
   pulse: () => req<Pulse>('/api/market-pulse'),
   home: () => req<{ groups: HomeGroup[] }>('/api/home'),
   add: (symbol: string, listId?: number, market = 'in') =>
@@ -392,3 +398,7 @@ export interface Pulse {
   fii: { days: FlowDay[]; total: number; wanted: number }
   dii: { days: FlowDay[]; total: number; wanted: number }
 }
+export interface MyBroker { connected: boolean; expired: boolean; user: string; connected_at: string | null; expires_at: string | null; broker: string; label: string; configured: boolean; allowed: boolean; signed_in: boolean; redirect_uri?: string }
+export interface BrokerConn { user: string; broker: string; broker_user: string; connected_at: string; expires_at: string; live: boolean }
+export interface BrokerHolding { symbol: string; code: string; name: string; qty: number; avg_price: number | null; ltp: number | null; invested: number | null; value: number | null; pnl: number | null; pnl_pct: number | null; day_change: number | null; day_change_pct: number | null }
+export interface BrokerHoldings { connected: boolean; rows: BrokerHolding[]; totals: { invested: number; value: number; pnl: number; pnl_pct: number | null } | null; error?: string }

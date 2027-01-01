@@ -75,7 +75,7 @@ export default function AccountCard() {
           {!(prof.mode === 'education' && prof.subscription.permanent) && <SubscriptionBar sub={prof.subscription} />}
           {ONLINE_PAYMENTS && !prof.subscription.permanent && <button onClick={() => setSubOpen(!subOpen)}>{subOpen ? 'Close' : 'Renew'}</button>}
           {ONLINE_PAYMENTS && subOpen && <SubscribePanel profile={prof} onSent={setProf} onPaid={() => { setSubOpen(false); void getProfile().then((x) => x && setProf(x)) }} />}
-          {!ONLINE_PAYMENTS && prof.role !== 'admin' && (prof.mode === 'education' || !prof.subscription.permanent) && <RequestAccess profile={prof} onSent={setProf} />}
+          {!ONLINE_PAYMENTS && prof.role !== 'admin' && (prof.mode === 'education' || (!prof.subscription.permanent && (prof.subscription.days_left ?? 99) <= 7)) && <RequestAccess profile={prof} onSent={setProf} />}
           {saved && <div className="okbox">Profile saved.</div>}
           {!editing && <button onClick={startEdit}>{prof.first_name || prof.email ? 'Edit profile' : 'Add profile'}</button>}
         </div>

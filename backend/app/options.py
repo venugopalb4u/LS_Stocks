@@ -43,7 +43,7 @@ def fetch_expiries(symbol: str) -> list[str]:
         today = datetime.now(IST).date().isoformat()
         return sorted({c["expiry"] for c in data if c.get("expiry") and c["expiry"] >= today})
 
-    exp = market._cached(("opt-exp", symbol), 3600, go)
+    exp = market._cached(("opt-exp", symbol, upstox.scope()), 3600, go)
     if not exp:
         raise OptionsUnavailable("No option contracts found for this stock (it may not be in the F&O segment).")
     return exp
@@ -80,7 +80,7 @@ def fetch_chain(symbol: str, expiry: str) -> dict:
     def go():
         return parse_chain(_call("/v2/option/chain", instrument_key=key, expiry_date=expiry))
 
-    chain = market._cached(("opt-chain", symbol, expiry), 5, go)
+    chain = market._cached(("opt-chain", symbol, expiry, upstox.scope()), 5, go)
     if not chain["rows"]:
         raise OptionsUnavailable("The option chain is empty for this expiry.")
     return chain

@@ -160,7 +160,7 @@ export default function App() {
   useEffect(() => {
     const p = new URLSearchParams(location.search)
     if (p.get('broker_connected') || p.get('broker_error')) {
-      setBrokerMsg(p.get('broker_connected') ? { ok: 'Broker connected: prices are now real-time.' } : { error: p.get('broker_error') ?? '' })
+      setBrokerMsg(p.get('broker_connected') ? { ok: p.get('mine') ? 'Your Upstox account is connected: the app now uses your own login for prices, charts and your broker holdings.' : 'Broker connected: prices are now real-time.' } : { error: p.get('broker_error') ?? '' })
       setView('settings')
       history.replaceState(null, '', location.pathname)
     }

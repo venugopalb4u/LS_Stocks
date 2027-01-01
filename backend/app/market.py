@@ -133,7 +133,8 @@ def _regroup(df: pd.DataFrame, hours: int) -> pd.DataFrame:
 def fetch_history(symbol: str, interval: str) -> pd.DataFrame:
     if symbol.startswith("MCX:"):
         from . import mcx
-        return _cached(("hist", symbol, interval), 4 if mcx.is_open() and interval != "1d" and interval != "1wk" else 300, lambda: mcx.history(symbol, interval))
+        from . import upstox as _ux
+        return _cached(("hist", symbol, interval, _ux.scope()), 4 if mcx.is_open() and interval != "1d" and interval != "1wk" else 300, lambda: mcx.history(symbol, interval))
     if interval in _GROUP:
         return _regroup(fetch_history(symbol, "1h"), _GROUP[interval])
     yf_interval, period = INTERVALS[interval]
@@ -146,7 +147,8 @@ def fetch_history(symbol: str, interval: str) -> pd.DataFrame:
     intraday = interval.endswith("m") or interval == "1h"
     from . import brokers
     ttl = (4 if brokers.active() else 45) if intraday else (15 if interval == "1d" and is_market_open() else 300)  # with a live broker feed, fetch again almost every time
-    return _cached(("hist", symbol, interval), ttl, go)
+    from . import upstox
+    return _cached(("hist", symbol, interval, upstox.scope()), ttl, go)
 
 
 def _with_upstox_days(symbol: str, interval: str, df: pd.DataFrame) -> pd.DataFrame:
@@ -271,9 +273,9 @@ def fetch_quotes(symbols: list[str]) -> list[dict]:
     if mcx_syms:  # whichever broker is in use, commodities need the Upstox feed
         from . import upstox
         if upstox.connected():
-            live.update({q["symbol"]: q for q in _cached(("mcxq", tuple(sorted(mcx_syms))), 1.5, lambda: upstox.fetch_quotes(mcx_syms))})
+            live.update({q["symbol"]: q for q in _cached(("mcxq", tuple(sorted(mcx_syms)), upstox.scope()), 1.5, lambda: upstox.fetch_quotes(mcx_syms))})
     if broker and others:
-        live.update({q['symbol']: q for q in _cached((broker.NAME, tuple(sorted(others))), 0.9, lambda: broker.fetch_quotes(others))})
+        live.update({q['symbol']: q for q in _cached((broker.NAME, tuple(sorted(others)), broker.scope() if hasattr(broker, "scope") else ""), 0.9, lambda: broker.fetch_quotes(others))})
     rest = [s for s in others if s not in live]
     yq = _yahoo_quotes(rest) if rest else {}
     out = []

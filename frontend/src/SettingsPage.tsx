@@ -3,7 +3,7 @@ import { clearServer, getServer, isApp, apiUrl } from './server'
 import AccountCard from './AccountCard'
 import { access } from './auth'
 import { withToken } from './auth'
-import { api, FieldErrors, type AlertSettings, type SettingsPayload, type BrokersInfo } from './api'
+import { api, FieldErrors, type AlertSettings, type SettingsPayload, type BrokersInfo, type MyBroker, type BrokerConn } from './api'
 
 function Field({ label, err, hint, children }: { label: string; err?: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -23,6 +23,16 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
   const [fail, setFail] = useState('')
   const [tests, setTests] = useState<Record<string, { ok: boolean; text: string }>>({})
   const [br, setBr] = useState<BrokersInfo | null>(null)
+  const [mine, setMine] = useState<MyBroker | null>(null)
+  const [conns, setConns] = useState<BrokerConn[]>([])
+  const [mineErr, setMineErr] = useState('')
+  const [mineBusy, setMineBusy] = useState(false)
+  useEffect(() => { api.myBroker().then(setMine).catch(() => {}) }, [])
+  useEffect(() => { if (access.admin) api.brokerConnections().then(setConns).catch(() => {}) }, [])
+  async function connectMine() {
+    setMineErr(''); setMineBusy(true)
+    try { const r = await api.myBrokerLogin(); window.location.href = r.url } catch (e) { setMineErr((e as Error).message); setMineBusy(false) }
+  }
 
   useEffect(() => { api.settings().then((x) => { setP(x); setS(x.settings) }).catch((e) => setFail(e.message)) }, [])
   useEffect(() => { if (access.admin) api.brokers().then(setBr).catch(() => {}) }, [])
@@ -60,6 +70,47 @@ export default function SettingsPage({ brokerMsg }: { brokerMsg: { ok?: string; 
           <button onClick={() => { clearServer(); location.reload() }}>Change server address</button>
         </div>
       )}
+
+      {mine?.signed_in && <section className="box">
+        <h3>Your broker</h3>
+        <div className="muted">Connect your own Upstox account. You sign in on Upstox's own page (this app never sees your password), and from then on the prices, charts and your broker holdings come from <b>your</b> account instead of the shared feed. The app only reads data: it cannot place orders. The login ends every morning (about 3:30 am), so connect again each day; until you do, the shared feed is used.</div>
+        {mineErr && <div className="banner">{mineErr}</div>}
+        <div className="row">
+          <b className="brokername">Upstox</b>
+          {mine.connected ? (
+            <>
+              <span className="up">● Connected{mine.user ? ` as ${mine.user}` : ''}</span>
+              {mine.expires_at && <span className="muted">until {new Date(mine.expires_at).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>}
+              <button onClick={async () => { await api.myBrokerDisconnect(); setMine(await api.myBroker()) }}>Disconnect</button>
+            </>
+          ) : !mine.allowed ? (
+            <span className="muted">Available on a paid plan. Ask the admin to enable it for your account.</span>
+          ) : !mine.configured ? (
+            <span className="muted">Not set up on this server yet.{!access.admin && ' The admin needs to finish the Upstox setup.'}</span>
+          ) : (
+            <button className="primary" disabled={mineBusy} onClick={() => void connectMine()}>{mine.expired ? 'Reconnect Upstox' : 'Connect Upstox'}</button>
+          )}
+        </div>
+        {!mine.configured && access.admin && (
+          <div className="muted hint">
+            One-time setup: create an app at <b>account.upstox.com/developer/apps</b> (the Analytics token alone cannot do a user login), set its redirect URL to <code>{mine.redirect_uri}</code>,
+            add <code>UPSTOX_API_KEY</code> and <code>UPSTOX_API_SECRET</code> to <code>backend/.env</code> and restart the API. Then every subscriber sees a Connect Upstox button here.
+          </div>
+        )}
+        {mine.expired && <div className="muted">Your login for today has ended. Connect again to use your own account.</div>}
+      </section>}
+
+      {access.admin && conns.length > 0 && <section className="box">
+        <h3>Connected subscribers</h3>
+        <div className="muted">Subscribers who connected their own broker. Remove one to stop using their login.</div>
+        {conns.map((c) => (
+          <div key={`${c.user}-${c.broker}`} className="row">
+            <b>{c.user}</b><span className={c.live ? 'up' : 'muted'}>{c.live ? '● live' : 'expired'}</span>
+            <span className="muted">{c.broker_user ? `${c.broker} · ${c.broker_user} · ` : ''}since {new Date(c.connected_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+            <button onClick={async () => { await api.brokerConnectionRemove(c.user); setConns(await api.brokerConnections()) }}>Remove</button>
+          </div>
+        ))}
+      </section>}
 
       {access.admin && <section className="box">
         <h3>Broker login: live prices</h3>

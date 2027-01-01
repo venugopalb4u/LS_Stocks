@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import company as company_mod
 from . import events as events_mod
 from . import indicators, lesson, market, news as news_mod, sectors
-from . import alerts as alerts_mod, auth, backtest, brokers, home as home_mod, mcx as mcx_mod, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
+from . import alerts as alerts_mod, auth, backtest, brokers, userbroker, home as home_mod, mcx as mcx_mod, ideas as ideas_mod, options as options_mod, search as search_mod, upstox
 from .analysis import analyze
 from .portfolio import router as portfolio_router
 from .logos import router as logo_router
@@ -65,6 +65,7 @@ async def require_login(request: Request, call_next):
         if not user:
             return JSONResponse({"detail": "Sign in required"}, status_code=401)
         request.state.user = user
+        upstox.use_user(user, userbroker.token_for(user))  # their own Upstox login, if they have connected one, serves this request
         if request.url.path not in ENDED_OK and not auth.has_access(user):
             return JSONResponse({"detail": "Your access has ended", "code": "subscription_ended"}, status_code=402)
         if EDU_BLOCKED.match(request.url.path) and auth.is_education(user):
@@ -484,11 +485,12 @@ async def ws_quotes(ws: WebSocket):
         while True:
             syms = await loop.run_in_executor(None, _watch_symbols, user, "all")
             syms = syms + [i for i in INDEX_TICKERS if i not in syms]
-            data = await loop.run_in_executor(None, market.fetch_quotes, syms)
+            data = await loop.run_in_executor(None, upstox.call_as, user, market.fetch_quotes, syms)
             open_ = market.is_market_open()
-            await ws.send_json({"market_open": open_, "live_feed": brokers.label() or False, "us_open": market.is_us_open(), "quotes": data})
+            mine = bool(userbroker.token_for(user))
+            await ws.send_json({"market_open": open_, "live_feed": ("Your Upstox" if mine else brokers.label()) or False, "us_open": market.is_us_open(), "quotes": data})
             busy = open_ or (mcx_mod.is_open() and any(mcx_mod.is_mcx(s) for s in syms)) or (market.is_us_open() and any(market.is_us_symbol(s) for s in syms))  # MCX and the US trade after NSE closes
-            await asyncio.sleep((1 if brokers.active() else 5) if busy else 30)
+            await asyncio.sleep((1 if (mine or brokers.active()) else 5) if busy else 30)
     except (WebSocketDisconnect, RuntimeError):
         return
 
@@ -639,6 +641,18 @@ def market_pulse():
         return pulse.snapshot()
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, str(e))
+
+
+@app.get("/api/portfolio/broker")
+def portfolio_from_broker():
+    """The subscriber's own broker holdings (read-only), separate from the portfolio kept in the app."""
+    from . import brokerportfolio
+    try:
+        return brokerportfolio.holdings()
+    except PermissionError as e:
+        return {"connected": False, "rows": [], "totals": None, "error": str(e)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Upstox did not answer: {str(e)[:150]}")
 
 
 @app.get("/api/ipos")
@@ -905,6 +919,18 @@ def broker_login(name: str, request: Request):
 def broker_callback(name: str, request: Request):
     b = _broker(name)
     params = dict(request.query_params)
+    mine = userbroker.finish_login(params.get("state")) if name == "upstox" else None
+    if mine:  # a subscriber connecting their own account: their token is saved for them alone
+        try:
+            if params.get("error"):
+                raise RuntimeError(params.get("error_description") or params["error"])
+            if not params.get("code"):
+                raise RuntimeError("Upstox did not return a login code")
+            body = upstox.exchange(params["code"])
+            userbroker.save(mine, body["access_token"], body.get("user_name") or body.get("user_id") or "", upstox.next_expiry())
+        except Exception as e:  # noqa: BLE001
+            return RedirectResponse(f"{config.web_url}/?broker_error={quote(str(e)[:150])}&broker={name}")
+        return RedirectResponse(f"{config.web_url}/?broker_connected={name}&mine=1")
     # the broker's website cannot send a token, so only a login that a signed-in user started a moment ago is accepted
     if config.auth_required and _login_started.pop(name, 0) < time.time():
         return RedirectResponse(f"{config.web_url}/?broker_error={quote('Start the login from LS Stocks (Settings or the broker menu) and finish it within 10 minutes')}&broker={name}")
@@ -917,6 +943,49 @@ def broker_callback(name: str, request: Request):
     brokers.prefer(name)  # a fresh login becomes the one in use
     market._cache.clear()
     return RedirectResponse(f"{config.web_url}/?broker_connected={name}")
+
+
+# ---- a subscriber's own broker login (Upstox): their token serves their requests only ----
+def _can_connect(request: Request) -> bool:
+    u = _me(request)
+    return bool(u) and auth.is_subscriber(u)
+
+
+@app.get("/api/me/broker")
+def my_broker(request: Request):
+    u = _me(request)
+    return {**userbroker.info(u), "broker": "upstox", "label": "Upstox", "configured": upstox.configured() and bool(config.upstox_api_key and config.upstox_api_secret),
+            "allowed": _can_connect(request), "signed_in": bool(u),
+            "redirect_uri": config.redirect_uri("upstox") if (not config.auth_required or auth.is_admin(u)) else ""}
+
+
+@app.get("/api/me/broker/login")
+def my_broker_login(request: Request):
+    if not _me(request):
+        raise HTTPException(401, "Sign in first")
+    if not _can_connect(request):
+        raise HTTPException(403, "Connecting your own broker is for subscribers. Ask the admin to enable it for your account.")
+    if not (config.upstox_api_key and config.upstox_api_secret):
+        raise HTTPException(422, "Upstox login is not set up on this server yet")
+    return {"url": upstox.login_url(userbroker.start_login(_me(request)))}
+
+
+@app.delete("/api/me/broker", status_code=204)
+def my_broker_disconnect(request: Request):
+    userbroker.disconnect(_me(request))
+    market._cache.clear()
+
+
+@app.get("/api/admin/broker-connections")
+def broker_connections(request: Request):
+    _broker_admin(request)
+    return userbroker.all_connections()
+
+
+@app.delete("/api/admin/broker-connections/{user}", status_code=204)
+def broker_connection_remove(user: str, request: Request):
+    _broker_admin(request)
+    userbroker.disconnect(user)
 
 
 @app.post("/api/brokers/{name}/use", status_code=204)

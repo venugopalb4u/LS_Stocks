@@ -5,6 +5,7 @@ well inside the 50/s limit). The token expires every day at 03:30 IST, so log in
 """
 import gzip
 import json
+import contextvars
 import threading
 import time
 from datetime import datetime, timedelta
@@ -29,6 +30,8 @@ BSE_EQ_TYPES = {"A", "B", "T", "X", "XT", "M", "MT", "MS", "Z", "ZP", "P", "R", 
 from .market import IST  # noqa: E402  (after constants; market imports this module lazily)
 
 _lock = threading.Lock()
+# the signed-in subscriber's own login for the request being served: (username, token). Unset: the shared admin feed is used.
+_user_ctx: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar("upstox_user", default=None)
 _instr: dict | None = None
 _state = {"error": ""}
 
@@ -44,9 +47,9 @@ def configured() -> bool:
     return bool(config.upstox_api_key and config.upstox_api_secret) or bool(config.upstox_analytics_token.strip())
 
 
-def login_url() -> str:
+def login_url(state: str | None = None) -> str:
     q = urlencode({"response_type": "code", "client_id": config.upstox_api_key,
-                   "redirect_uri": config.redirect_uri(NAME)})
+                   "redirect_uri": config.redirect_uri(NAME), **({"state": state} if state else {})})
     return f"{API}/v2/login/authorization/dialog?{q}"
 
 
@@ -71,14 +74,20 @@ def saved_at() -> float:
         return 0.0
 
 
-def exchange_code(code: str) -> None:
+def exchange(code: str) -> dict:
+    """Swap the login code for an access token (returned, not stored)."""
     r = httpx.post(f"{API}/v2/login/authorization/token", timeout=15,
                    headers={"accept": "application/json"},
                    data={"code": code, "client_id": config.upstox_api_key, "client_secret": config.upstox_api_secret,
                          "redirect_uri": config.redirect_uri(NAME), "grant_type": "authorization_code"})
     if r.status_code != 200:
         raise RuntimeError(f"Upstox rejected the login ({r.status_code}): {r.text[:200]}")
-    body = r.json()
+    return r.json()
+
+
+def exchange_code(code: str) -> None:
+    """The shared (admin) login: the token is kept in a file for everyone."""
+    body = exchange(code)
     TOKEN_FILE.write_text(json.dumps({
         "access_token": body["access_token"], "user": body.get("user_name", ""),
         "expires_at": next_expiry().isoformat(),
@@ -96,8 +105,35 @@ def _login_token() -> str | None:
     return t["access_token"]
 
 
+def use_user(user: str, token: str | None) -> contextvars.Token:
+    return _user_ctx.set((user, token) if user and token else None)
+
+
+def call_as(user: str, fn, *args, **kw):
+    """Run fn (in this thread) with that subscriber's own token in force, if they have one."""
+    from . import userbroker
+    t = use_user(user, userbroker.token_for(user))
+    try:
+        return fn(*args, **kw)
+    finally:
+        _user_ctx.reset(t)
+
+
+def user_active() -> bool:
+    return _user_ctx.get() is not None
+
+
+def scope() -> str:
+    """Names whose token is serving this request, so cached data is never handed to someone else ('' = the shared feed)."""
+    u = _user_ctx.get()
+    return f"u:{u[0]}" if u else ""
+
+
 def _token() -> str | None:
-    """A fresh daily login wins; otherwise the long-lived Analytics token from .env."""
+    """The subscriber's own login if they have one; else a fresh daily admin login; else the long-lived Analytics token from .env."""
+    u = _user_ctx.get()
+    if u:
+        return u[1]
     return _login_token() or config.upstox_analytics_token.strip() or None
 
 
@@ -129,6 +165,11 @@ def _headers() -> dict:
 
 def _get(path: str, **params):
     r = httpx.get(f"{API}{path}", params=params or None, headers=_headers(), timeout=10)
+    if r.status_code == 401 and _user_ctx.get():
+        from . import userbroker
+        userbroker.expire(_user_ctx.get()[0])
+        _user_ctx.set(None)  # the rest of this request falls back to the shared feed
+        raise PermissionError("Your Upstox session expired. Reconnect it in Settings.")
     if r.status_code == 401:
         disconnect()
         _state["error"] = ("Upstox rejected the token. If you use the Analytics token, generate a new one."

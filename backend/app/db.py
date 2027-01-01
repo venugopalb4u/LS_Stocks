@@ -114,6 +114,17 @@ class Holding(Base):
     user: Mapped[str] = mapped_column(String(40), default="", server_default="", index=True)
 
 
+class BrokerConnection(Base):
+    """A subscriber's own broker login (the access token is stored encrypted, see userbroker.py). One row per user and broker."""
+    __tablename__ = "broker_connections"
+    user: Mapped[str] = mapped_column(String(40), primary_key=True)
+    broker: Mapped[str] = mapped_column(String(16), primary_key=True)
+    token_enc: Mapped[str] = mapped_column(String(2000))
+    broker_user: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    connected_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)  # naive UTC
+
+
 class Alert(Base):
     __tablename__ = "alerts"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

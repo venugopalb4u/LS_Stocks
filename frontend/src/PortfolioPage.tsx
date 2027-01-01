@@ -3,6 +3,7 @@ import StockLogo from './StockLogo'
 import { api, FieldErrors, type Candles, type Holding, type SellTrigger, type StockHit } from './api'
 import ChartPopup from './ChartPopup'
 import PortfolioInsights from './PortfolioInsights'
+import BrokerPortfolio from './BrokerPortfolio'
 import { access } from './auth'
 import type { Theme } from './theme'
 import { cls, fmt, short } from './util'
@@ -225,6 +226,7 @@ export default function PortfolioPage({ prefill, onOpen, onCheck, theme, marketO
           </>}
           actions={<button className="idbtn open" onClick={() => onOpen(shown.symbol)}>Open full chart</button>} />
       )}
+      {!access.edu && <BrokerPortfolio onOpen={onOpen} />}
     </div>
   )
 }

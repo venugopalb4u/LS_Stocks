@@ -30,6 +30,8 @@ def prefer(name: str) -> None:
 
 def active():
     """The broker you picked if it is connected, else the connected one that logged in last, or None."""
+    if upstox.user_active():
+        return upstox  # a subscriber with their own Upstox login: their data comes from it
     live = [m for m in PROVIDERS.values() if m.connected()]
     for m in live:
         if m.NAME == preferred():

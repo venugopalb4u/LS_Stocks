@@ -2128,3 +2128,9 @@ tr.coupcoming td { background: color-mix(in srgb, var(--amber-soft) 50%, transpa
 .pulsedays li { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; font-size: 13px; }
 .pulsedays li b { text-align: right; }
 .pulsedays li small { grid-column: 1 / -1; font-size: 11.5px; }
+
+/* Portfolio: broker section */
+.brokerpf { margin-top: 22px; }
+.brokerpfhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.brokerpfhead h3 { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pfsummary { display: flex; gap: 18px; flex-wrap: wrap; margin: 8px 0; font-size: 14px; }
